@@ -51,7 +51,7 @@ lazy val root = (project in file("."))
       "org.scalameta" %% "munit" % "1.2.1" % Test
     ),
     scalacOptions ++= Seq("-deprecation", "-feature", "-unchecked", "-encoding", "utf8") ++
-      (CrossVersion.partialBinaryVersion(scalaVersion.value) match {
+      (CrossVersion.partialVersion(scalaVersion.value) match {
         case Some((2, _)) => Seq("-Wunused:imports", "-Werror")
         case _            => Seq("-Wunused:imports", "-Werror")
       }),
