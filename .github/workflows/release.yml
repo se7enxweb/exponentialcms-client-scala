@@ -1,0 +1,120 @@
+name: Release
+
+# A tag v<version> on main whose version is the one in VERSION becomes a GitHub release with the jars attached and, on
+# Maven Central, earth.exponential:exponentialcms-client-scala_3 and _2.13 (uploaded, signed and released through the
+# Central Portal). A published version is never changed or replaced; the next fix is the next version (0.0.9, 0.0.10).
+#
+# Maven Central needs the namespace earth.exponential verified in the Central Portal (the repository variable
+# MAVEN_CENTRAL_NAMESPACE_VERIFIED is then true) and these repository secrets; without them that job says so and does
+# nothing:
+#   MAVEN_CENTRAL_USERNAME, MAVEN_CENTRAL_PASSWORD  a user token of central.sonatype.com (Account, Generate User Token)
+#   SIGNING_KEY, SIGNING_KEY_PASSWORD               the ASCII-armored private GPG key the artifacts are signed with
+
+on:
+  push:
+    tags: ['v*']
+  # A tag whose push started no run, or Maven Central after the secrets were added: run it by hand
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The existing tag v<version> to release'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  github:
+    name: GitHub release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - name: The tag being released
+        run: echo "TAG=${{ github.event.inputs.tag || github.ref_name }}" >> "$GITHUB_ENV"
+      - name: The tag is on main and is the version of VERSION
+        run: |
+          version=$(cat VERSION)
+          if [ "$TAG" != "v$version" ]; then echo "::error::the tag $TAG is not v$version"; exit 1; fi
+          git fetch --quiet origin main
+          git merge-base --is-ancestor "$(git rev-parse HEAD)" origin/main || { echo "::error::the tag is not on main"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: sbt/setup-sbt@v1
+      - name: Test and assemble the jars
+        run: |
+          sbt -v +test +publishM2
+          mkdir -p dist
+          for v in 3 2.13; do
+            dir=~/.m2/repository/earth/exponential/exponentialcms-client-scala_$v/$VERSION
+            cp "$dir"/*.jar "$dir"/*.pom dist/
+          done
+          (cd dist && sha256sum * > SHA256SUMS)
+          ls -l dist
+      - name: GitHub release with the jars
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "the release $TAG exists; it is never changed"; exit 0; fi
+          notes=$(awk "/^## $VERSION\$/{f=1;next} /^## /{f=0} f" CHANGELOG.md)
+          gh release create "$TAG" --title "$TAG" --notes "$notes" dist/*
+
+  maven-central:
+    name: Maven Central
+    needs: github
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      SONATYPE_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+      SONATYPE_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+      SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+      PGP_PASSPHRASE: ${{ secrets.SIGNING_KEY_PASSWORD }}
+    steps:
+      - name: The Central Portal secrets are there
+        run: |
+          if [ "${{ vars.MAVEN_CENTRAL_NAMESPACE_VERIFIED }}" != "true" ]; then
+            echo "::notice::Maven Central skipped: the namespace earth.exponential is not verified yet (OWNER-CHECKLIST.md, then the variable MAVEN_CENTRAL_NAMESPACE_VERIFIED=true)"
+            echo "SKIP=1" >> "$GITHUB_ENV"
+          elif [ -z "$SONATYPE_USERNAME" ] || [ -z "$SIGNING_KEY" ]; then
+            echo "::notice::Maven Central skipped: the secrets MAVEN_CENTRAL_USERNAME, MAVEN_CENTRAL_PASSWORD, SIGNING_KEY and SIGNING_KEY_PASSWORD are not set (OWNER-CHECKLIST.md)"
+            echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
+      - if: env.SKIP != '1'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - if: env.SKIP != '1'
+        name: Never a version that is on Maven Central already
+        run: |
+          version=$(cat VERSION)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          if curl -fsS -o /dev/null "https://repo1.maven.org/maven2/earth/exponential/exponentialcms-client-scala_3/$version/exponentialcms-client-scala_3-$version.pom"; then
+            echo "earth.exponential:exponentialcms-client-scala_3:$version is on Maven Central already"; echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
+      - if: env.SKIP != '1'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - if: env.SKIP != '1'
+        uses: sbt/setup-sbt@v1
+      - if: env.SKIP != '1'
+        name: The signing key
+        run: |
+          printf '%s\n' "$SIGNING_KEY" | gpg --batch --import
+          gpg --list-secret-keys --keyid-format long | grep -E '^(sec|uid)' || true
+      - if: env.SKIP != '1'
+        name: Sign, upload and release through the Central Portal
+        run: sbt -v +publishSigned sonaRelease
