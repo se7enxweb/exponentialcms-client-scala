@@ -11,7 +11,7 @@ object Contract {
   val ApiVersion: String = "1.0.0+da5fb4df49c5"
 
   /** The kernel commit the contract was taken from. */
-  val SourceCommit: String = "a157ce98d8296406ee0a00af5b63c89de5ffb3f1"
+  val SourceCommit: String = "196ab51b325467adefcfe7304764677b9b352501"
 
   /** The version of this client. */
   val ClientVersion: String = "0.0.1"
