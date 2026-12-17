@@ -2,7 +2,7 @@
 // Lists the content below a location, page by page:
 //   scala-cli run examples/children.sc -- https://www.example.com/api/content/v1 2 eng-GB
 //> using scala 3.3.8
-//> using dep earth.exponential::exponentialcms-client-scala:0.0.1
+//> using dep earth.exponential::exponentialcms-client-scala:0.0.2
 
 import earth.exponential.cms._
 import earth.exponential.cms.models._

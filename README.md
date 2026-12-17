@@ -2,8 +2,10 @@
 
 The Scala client of the [Exponential](https://github.com/se7enxweb/exponential) content REST API
 (`/api/content/v1`), generated from the kernel's headless contract: the OpenAPI 3.1 document every installation serves
-at `/api/openapi.json` and the kernel keeps as `share/api/exponential-core.openapi.json` (copied to `schema/`, with
-its source commit and schema hash in `schema/SOURCE.json`).
+at `/api/openapi.json` and the kernel keeps as `share/api/exponential-core.openapi.json`, the read API with the
+editorial, media and access feature sets (copied to `schema/`, with its source commit and schema hash in
+`schema/SOURCE.json`). `CONTRACT=extended scripts/sync-contract.sh` and `CONTRACT=extended scripts/generate.sh` take
+the kernel's extended document of every feature set instead.
 
 For Scala 3 (3.3 LTS and later) and Scala 2.13, on [sttp client 4](https://sttp.softwaremill.com/) with
 [circe](https://circe.github.io/circe/): a case class for every schema, `Either[ExponentialError, A]` everywhere with
@@ -20,11 +22,11 @@ a pull request.
 sbt:
 
 ```scala
-libraryDependencies += "earth.exponential" %% "exponentialcms-client-scala" % "0.0.1"
+libraryDependencies += "earth.exponential" %% "exponentialcms-client-scala" % "0.0.2"
 ```
 
-Mill: `mvn"earth.exponential::exponentialcms-client-scala:0.0.1"`; scala-cli:
-`//> using dep earth.exponential::exponentialcms-client-scala:0.0.1`.
+Mill: `mvn"earth.exponential::exponentialcms-client-scala:0.0.2"`; scala-cli:
+`//> using dep earth.exponential::exponentialcms-client-scala:0.0.2`.
 
 Java 11 or later. CI tests Scala 3.3 and 2.13 on Java 11, 17 and 21.
 
@@ -62,6 +64,12 @@ client.getContent(57) match {
   arguments with `None` as default (`limit`, `cursor`, `sort`, `order`, `lang`, `imageAliases`, `ifNoneMatch` ...).
   Enum parameters are types of their own (`Sort.Published`, `Order.Desc`). The `class` parameter of the API is
   `classIdentifier`, and the operation `getClass` is `getContentClass`, since Scala and Java have those names already.
+  A list parameter is a `List`, sent comma separated (`accessCheck(List("content/read", "content/edit"))`).
+- GET, POST, PUT, PATCH and DELETE: a JSON request body is the case class of its schema, after the required
+  parameters (`Option` when it is optional), sent as `application/json` with what is `None` left out:
+  `editorialLocationMove(59, EditorialLocationMoveRequest(2))`.
+- `client.resolve("/About-us")` sends the address as `urlAlias` and as the deprecated `path`: current kernels take
+  `urlAlias`, older ones require `path`.
 - The `WithMeta` variant of each method gives `ApiResponse(value, meta)`; `meta` has `etag`, `schema`
   (`X-Exponential-Schema`), `cacheTags`, `requestId`, `rateLimitRemaining` and every header.
 - `ExponentialConfig` keeps the base URL, the language and image aliases every request reads unless it names its own,
@@ -176,7 +184,7 @@ The same contract, generated for other platforms. The contract itself is describ
 - **OCaml**: client on cohttp-lwt-unix and Yojson, records and variants for every schema, results with the API's problem details. Source on GitHub; the opam release is pending, source [exponentialcms-client-ocaml](https://github.com/se7enxweb/exponentialcms-client-ocaml).
 - **Haskell**: client on http-client and http-client-tls with aeson records, errors as values with the API's problem details, and a replaceable transport for tests. Source on GitHub; the Hackage release is pending, source [exponentialcms-client-haskell](https://github.com/se7enxweb/exponentialcms-client-haskell).
 - **F#**: records, Async and Task functions with Result errors, on top of the .NET client ExponentialCMS.Client. Source on GitHub; the NuGet release is pending, source [exponentialcms-client-fsharp](https://github.com/se7enxweb/exponentialcms-client-fsharp).
-- **Scala** (this repo): client for Scala 3 and 2.13 on sttp client 4 and circe, for any sttp backend (JDK HTTP client, Futures, cats-effect, ZIO). `libraryDependencies += "earth.exponential" %% "exponentialcms-client-scala" % "0.0.1"` from [Maven Central](https://central.sonatype.com/artifact/earth.exponential/exponentialcms-client-scala_3), source [exponentialcms-client-scala](https://github.com/se7enxweb/exponentialcms-client-scala).
+- **Scala** (this repo): client for Scala 3 and 2.13 on sttp client 4 and circe, for any sttp backend (JDK HTTP client, Futures, cats-effect, ZIO). `libraryDependencies += "earth.exponential" %% "exponentialcms-client-scala" % "0.0.2"` from [Maven Central](https://central.sonatype.com/artifact/earth.exponential/exponentialcms-client-scala_3), source [exponentialcms-client-scala](https://github.com/se7enxweb/exponentialcms-client-scala).
 - **Clojure**: data-oriented client on hato (the JDK's HttpClient) and jsonista, with the contract as data, for Clojure 1.11+ on JDK 11+. Source on GitHub; the Clojars release is pending, source [exponentialcms-client-clojure](https://github.com/se7enxweb/exponentialcms-client-clojure).
 - **Flutter example**: a reader app built on the Dart client, source [exponentialcms-example-flutter](https://github.com/se7enxweb/exponentialcms-example-flutter).
 - **Swift server example**: a Vapor web server that renders a site and serves JSON for apps, built on the Swift client, source [exponential-swift-server](https://github.com/se7enxweb/exponential-swift-server).
@@ -239,7 +247,7 @@ The same contract, generated for other platforms. The contract itself is describ
 
 ## Versions
 
-The first version is 0.0.1 (`VERSION`). A version is a tag `v<version>` on `main`; a published version is never
+The first version was 0.0.1; the current one is in `VERSION`. A version is a tag `v<version>` on `main`; a published version is never
 changed or replaced. The supported Scala (3.3, 2.13) and Java (11) only move up in a new version.
 
 ## Licensing
