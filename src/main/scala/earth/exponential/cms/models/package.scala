@@ -4,7 +4,4 @@ package earth.exponential.cms
 
 /** The types of the contract. */
 package object models {
-  /** Content of any class. */
-  type Content = ContentBase
-  val Content: ContentBase.type = ContentBase
 }

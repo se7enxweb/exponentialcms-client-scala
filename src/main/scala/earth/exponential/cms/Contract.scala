@@ -5,17 +5,17 @@ package earth.exponential.cms
 /** What this client was generated from. */
 object Contract {
   /** The schema hash of the contract; every answer of the API carries the server's in X-Exponential-Schema. */
-  val SchemaHash: String = "da5fb4df49c5"
+  val SchemaHash: String = "32822b8b68a6"
 
   /** The version of the contract (info.version). */
-  val ApiVersion: String = "1.0.0+da5fb4df49c5"
+  val ApiVersion: String = "1.0.0+32822b8b68a6"
 
   /** The kernel commit the contract was taken from. */
-  val SourceCommit: String = "a157ce98d8296406ee0a00af5b63c89de5ffb3f1"
+  val SourceCommit: String = "9043643c744ebb17f739b219175308e8b4bc6b5b"
 
   /** The version of this client. */
-  val ClientVersion: String = "0.0.1"
+  val ClientVersion: String = "0.0.2"
 
   /** The operation ids of the contract, in its order. */
-  val Operations: List[String] = List("listClasses", "getClass", "getContentByRemoteId", "getContent", "getLocation", "listChildren", "getOpenApiDocument", "resolvePath", "search", "getVersion")
+  val Operations: List[String] = List("accessCapabilities", "accessCheck", "listClasses", "getClass", "getContentByRemoteId", "getContent", "editorialApprovalApprove", "editorialApprovalComment", "editorialApprovalReject", "editorialCapabilities", "editorialContentCreate", "editorialInbox", "editorialLocationRemove", "editorialLocationHide", "editorialLocationMove", "editorialLocationReveal", "editorialMyDrafts", "editorialDiff", "editorialDraftsCreate", "editorialEditing", "editorialLocationAdd", "editorialLockAcquire", "editorialLockGet", "editorialLockForceRelease", "editorialLockRelease", "editorialSchedule", "editorialTranslationAdd", "editorialTranslationRemove", "editorialVersions", "editorialVersion", "editorialDraftsDiscard", "editorialDraftsForm", "editorialPreviewToken", "editorialDraftsPublish", "editorialScheduleSet", "getLocation", "listChildren", "mediaAliases", "mediaMetadata", "mediaImage", "mediaFocalPointSet", "mediaUploadSign", "mediaUploadStatus", "mediaUploadCommit", "getOpenApiDocument", "resolvePath", "search", "getVersion")
 }

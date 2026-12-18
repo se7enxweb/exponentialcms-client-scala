@@ -15,28 +15,88 @@ trait ExponentialApi[F[_]] {
 
   protected def execute[A](
       operationId: String,
+      method: String,
       path: List[String],
       query: List[(String, Option[String])],
       headers: List[(String, Option[String])],
+      body: Option[io.circe.Json],
       decoder: Decoder[A]
   ): F[Either[ExponentialError, ApiResponse[A]]]
 
+  /** What the requester may do with each node: read, edit, remove, hide, move, locations, create (which classes), translate (which languages) (`accessCapabilities`, GET /access/capabilities), with the headers of the answer.
+    * @param nodeIds nodeIds
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def accessCapabilitiesWithMeta(
+      nodeIds: List[Long],
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, ApiResponse[AccessCapabilities]]] =
+    execute(
+      "accessCapabilities",
+      "GET",
+      List("access", "capabilities"),
+      List(("nodeIds", Some(nodeIds).map(_.mkString(",")))),
+      List(("If-None-Match", ifNoneMatch)),
+      None,
+      Decoder[AccessCapabilities]
+    )
+
+  /** What the requester may do with each node: read, edit, remove, hide, move, locations, create (which classes), translate (which languages) (`accessCapabilities`, GET /access/capabilities).
+    * @param nodeIds nodeIds
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def accessCapabilities(
+      nodeIds: List[Long],
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, AccessCapabilities]] =
+    monad.map(accessCapabilitiesWithMeta(nodeIds, ifNoneMatch))(_.map(_.value))
+
+  /** Whether the requester holds module functions (content/create, shop/buy ...): yes, limited or no (`accessCheck`, GET /access/check), with the headers of the answer.
+    * @param functions module/function pairs.
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def accessCheckWithMeta(
+      functions: List[String],
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, ApiResponse[AccessChecks]]] =
+    execute(
+      "accessCheck",
+      "GET",
+      List("access", "check"),
+      List(("functions", Some(functions).map(_.mkString(",")))),
+      List(("If-None-Match", ifNoneMatch)),
+      None,
+      Decoder[AccessChecks]
+    )
+
+  /** Whether the requester holds module functions (content/create, shop/buy ...): yes, limited or no (`accessCheck`, GET /access/check).
+    * @param functions module/function pairs.
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def accessCheck(
+      functions: List[String],
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, AccessChecks]] =
+    monad.map(accessCheckWithMeta(functions, ifNoneMatch))(_.map(_.value))
+
   /** The content classes of the API and their fields (`listClasses`, GET /classes), with the headers of the answer.
-    * @param ifNoneMatch The ETag of an earlier answer: the API answers 304 when it is still current.
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
     */
   def listClassesWithMeta(
       ifNoneMatch: Option[String] = None
   ): F[Either[ExponentialError, ApiResponse[ContentClassList]]] =
     execute(
       "listClasses",
+      "GET",
       List("classes"),
       List(),
       List(("If-None-Match", ifNoneMatch)),
+      None,
       Decoder[ContentClassList]
     )
 
   /** The content classes of the API and their fields (`listClasses`, GET /classes).
-    * @param ifNoneMatch The ETag of an earlier answer: the API answers 304 when it is still current.
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
     */
   def listClasses(
       ifNoneMatch: Option[String] = None
@@ -45,7 +105,7 @@ trait ExponentialApi[F[_]] {
 
   /** One content class (`getClass`, GET /classes/{identifier}), with the headers of the answer.
     * @param identifier The class identifier.
-    * @param ifNoneMatch The ETag of an earlier answer: the API answers 304 when it is still current.
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
     */
   def getContentClassWithMeta(
       identifier: String,
@@ -53,15 +113,17 @@ trait ExponentialApi[F[_]] {
   ): F[Either[ExponentialError, ApiResponse[ContentClass]]] =
     execute(
       "getClass",
+      "GET",
       List("classes", identifier),
       List(),
       List(("If-None-Match", ifNoneMatch)),
+      None,
       Decoder[ContentClass]
     )
 
   /** One content class (`getClass`, GET /classes/{identifier}).
     * @param identifier The class identifier.
-    * @param ifNoneMatch The ETag of an earlier answer: the API answers 304 when it is still current.
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
     */
   def getContentClass(
       identifier: String,
@@ -83,9 +145,11 @@ trait ExponentialApi[F[_]] {
   ): F[Either[ExponentialError, ApiResponse[Content]]] =
     execute(
       "getContentByRemoteId",
+      "GET",
       List("content", "remote", remoteId),
       List(("lang", lang.orElse(config.language)), ("imageAliases", imageAliases.orElse(config.imageAliases))),
       List(("If-None-Match", ifNoneMatch)),
+      None,
       Decoder[Content]
     )
 
@@ -117,9 +181,11 @@ trait ExponentialApi[F[_]] {
   ): F[Either[ExponentialError, ApiResponse[Content]]] =
     execute(
       "getContent",
+      "GET",
       List("content", contentId.toString),
       List(("lang", lang.orElse(config.language)), ("imageAliases", imageAliases.orElse(config.imageAliases))),
       List(("If-None-Match", ifNoneMatch)),
+      None,
       Decoder[Content]
     )
 
@@ -137,6 +203,874 @@ trait ExponentialApi[F[_]] {
   ): F[Either[ExponentialError, Content]] =
     monad.map(getContentWithMeta(contentId, lang, imageAliases, ifNoneMatch))(_.map(_.value))
 
+  /** Approves a waiting approval as one of its approvers; the approval workflow then publishes the version (workflow cronjob) (`editorialApprovalApprove`, POST /editorial/approvals/{itemId}/approve), with the headers of the answer.
+    * @param itemId itemId
+    * @param body The JSON request body.
+    */
+  def editorialApprovalApproveWithMeta(
+      itemId: Long,
+      body: Option[EditorialApprovalApproveRequest] = None
+  ): F[Either[ExponentialError, ApiResponse[EditorialInboxItem]]] =
+    execute(
+      "editorialApprovalApprove",
+      "POST",
+      List("editorial", "approvals", itemId.toString, "approve"),
+      List(),
+      List(),
+      body.map(io.circe.Encoder[EditorialApprovalApproveRequest].apply(_)),
+      Decoder[EditorialInboxItem]
+    )
+
+  /** Approves a waiting approval as one of its approvers; the approval workflow then publishes the version (workflow cronjob) (`editorialApprovalApprove`, POST /editorial/approvals/{itemId}/approve).
+    * @param itemId itemId
+    * @param body The JSON request body.
+    */
+  def editorialApprovalApprove(
+      itemId: Long,
+      body: Option[EditorialApprovalApproveRequest] = None
+  ): F[Either[ExponentialError, EditorialInboxItem]] =
+    monad.map(editorialApprovalApproveWithMeta(itemId, body))(_.map(_.value))
+
+  /** Adds a comment to a collaboration item the requester takes part in, while it is open or waiting (as the approval page) (`editorialApprovalComment`, POST /editorial/approvals/{itemId}/comments), with the headers of the answer.
+    * @param itemId itemId
+    * @param body The JSON request body.
+    */
+  def editorialApprovalCommentWithMeta(
+      itemId: Long,
+      body: EditorialApprovalCommentRequest
+  ): F[Either[ExponentialError, ApiResponse[EditorialInboxItem]]] =
+    execute(
+      "editorialApprovalComment",
+      "POST",
+      List("editorial", "approvals", itemId.toString, "comments"),
+      List(),
+      List(),
+      Some(io.circe.Encoder[EditorialApprovalCommentRequest].apply(body)),
+      Decoder[EditorialInboxItem]
+    )
+
+  /** Adds a comment to a collaboration item the requester takes part in, while it is open or waiting (as the approval page) (`editorialApprovalComment`, POST /editorial/approvals/{itemId}/comments).
+    * @param itemId itemId
+    * @param body The JSON request body.
+    */
+  def editorialApprovalComment(
+      itemId: Long,
+      body: EditorialApprovalCommentRequest
+  ): F[Either[ExponentialError, EditorialInboxItem]] =
+    monad.map(editorialApprovalCommentWithMeta(itemId, body))(_.map(_.value))
+
+  /** Rejects a waiting approval as one of its approvers (`editorialApprovalReject`, POST /editorial/approvals/{itemId}/reject), with the headers of the answer.
+    * @param itemId itemId
+    * @param body The JSON request body.
+    */
+  def editorialApprovalRejectWithMeta(
+      itemId: Long,
+      body: Option[EditorialApprovalRejectRequest] = None
+  ): F[Either[ExponentialError, ApiResponse[EditorialInboxItem]]] =
+    execute(
+      "editorialApprovalReject",
+      "POST",
+      List("editorial", "approvals", itemId.toString, "reject"),
+      List(),
+      List(),
+      body.map(io.circe.Encoder[EditorialApprovalRejectRequest].apply(_)),
+      Decoder[EditorialInboxItem]
+    )
+
+  /** Rejects a waiting approval as one of its approvers (`editorialApprovalReject`, POST /editorial/approvals/{itemId}/reject).
+    * @param itemId itemId
+    * @param body The JSON request body.
+    */
+  def editorialApprovalReject(
+      itemId: Long,
+      body: Option[EditorialApprovalRejectRequest] = None
+  ): F[Either[ExponentialError, EditorialInboxItem]] =
+    monad.map(editorialApprovalRejectWithMeta(itemId, body))(_.map(_.value))
+
+  /** What a client needs to know before it edits: settings, upload limit, languages (`editorialCapabilities`, GET /editorial/capabilities), with the headers of the answer.
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def editorialCapabilitiesWithMeta(
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, ApiResponse[EditorialCapabilities]]] =
+    execute(
+      "editorialCapabilities",
+      "GET",
+      List("editorial", "capabilities"),
+      List(),
+      List(("If-None-Match", ifNoneMatch)),
+      None,
+      Decoder[EditorialCapabilities]
+    )
+
+  /** What a client needs to know before it edits: settings, upload limit, languages (`editorialCapabilities`, GET /editorial/capabilities).
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def editorialCapabilities(
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, EditorialCapabilities]] =
+    monad.map(editorialCapabilitiesWithMeta(ifNoneMatch))(_.map(_.value))
+
+  /** Creates content below a location (GraphQL createContent), a draft unless publish is true (`editorialContentCreate`, POST /editorial/content), with the headers of the answer.
+    * @param body The JSON request body.
+    */
+  def editorialContentCreateWithMeta(
+      body: EditorialContentCreateRequest
+  ): F[Either[ExponentialError, ApiResponse[EditorialContentResult]]] =
+    execute(
+      "editorialContentCreate",
+      "POST",
+      List("editorial", "content"),
+      List(),
+      List(),
+      Some(io.circe.Encoder[EditorialContentCreateRequest].apply(body)),
+      Decoder[EditorialContentResult]
+    )
+
+  /** Creates content below a location (GraphQL createContent), a draft unless publish is true (`editorialContentCreate`, POST /editorial/content).
+    * @param body The JSON request body.
+    */
+  def editorialContentCreate(
+      body: EditorialContentCreateRequest
+  ): F[Either[ExponentialError, EditorialContentResult]] =
+    monad.map(editorialContentCreateWithMeta(body))(_.map(_.value))
+
+  /** The collaboration inbox of the requester: approvals and other items, newest first (`editorialInbox`, GET /editorial/inbox), with the headers of the answer.
+    * @param status status
+    * @param role role
+    * @param `type` A collaboration type (ezapprove ...).
+    * @param limit limit
+    * @param offset offset
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def editorialInboxWithMeta(
+      status: Option[Status] = None,
+      role: Option[Role] = None,
+      `type`: Option[String] = None,
+      limit: Option[Long] = None,
+      offset: Option[Long] = None,
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, ApiResponse[EditorialInbox]]] =
+    execute(
+      "editorialInbox",
+      "GET",
+      List("editorial", "inbox"),
+      List(("status", status.map(_.value)), ("role", role.map(_.value)), ("type", `type`), ("limit", limit.map(_.toString)), ("offset", offset.map(_.toString))),
+      List(("If-None-Match", ifNoneMatch)),
+      None,
+      Decoder[EditorialInbox]
+    )
+
+  /** The collaboration inbox of the requester: approvals and other items, newest first (`editorialInbox`, GET /editorial/inbox).
+    * @param status status
+    * @param role role
+    * @param `type` A collaboration type (ezapprove ...).
+    * @param limit limit
+    * @param offset offset
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def editorialInbox(
+      status: Option[Status] = None,
+      role: Option[Role] = None,
+      `type`: Option[String] = None,
+      limit: Option[Long] = None,
+      offset: Option[Long] = None,
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, EditorialInbox]] =
+    monad.map(editorialInboxWithMeta(status, role, `type`, limit, offset, ifNoneMatch))(_.map(_.value))
+
+  /** Removes a location, to the trash by default (GraphQL deleteContent) (`editorialLocationRemove`, DELETE /editorial/locations/{nodeId}), with the headers of the answer.
+    * @param nodeId nodeId
+    * @param body The JSON request body.
+    */
+  def editorialLocationRemoveWithMeta(
+      nodeId: Long,
+      body: Option[EditorialLocationRemoveRequest] = None
+  ): F[Either[ExponentialError, ApiResponse[EditorialContentResult]]] =
+    execute(
+      "editorialLocationRemove",
+      "DELETE",
+      List("editorial", "locations", nodeId.toString),
+      List(),
+      List(),
+      body.map(io.circe.Encoder[EditorialLocationRemoveRequest].apply(_)),
+      Decoder[EditorialContentResult]
+    )
+
+  /** Removes a location, to the trash by default (GraphQL deleteContent) (`editorialLocationRemove`, DELETE /editorial/locations/{nodeId}).
+    * @param nodeId nodeId
+    * @param body The JSON request body.
+    */
+  def editorialLocationRemove(
+      nodeId: Long,
+      body: Option[EditorialLocationRemoveRequest] = None
+  ): F[Either[ExponentialError, EditorialContentResult]] =
+    monad.map(editorialLocationRemoveWithMeta(nodeId, body))(_.map(_.value))
+
+  /** Hides a location and what is below it (GraphQL hideContent) (`editorialLocationHide`, POST /editorial/locations/{nodeId}/hide), with the headers of the answer.
+    * @param nodeId nodeId
+    */
+  def editorialLocationHideWithMeta(
+      nodeId: Long
+  ): F[Either[ExponentialError, ApiResponse[EditorialContentResult]]] =
+    execute(
+      "editorialLocationHide",
+      "POST",
+      List("editorial", "locations", nodeId.toString, "hide"),
+      List(),
+      List(),
+      None,
+      Decoder[EditorialContentResult]
+    )
+
+  /** Hides a location and what is below it (GraphQL hideContent) (`editorialLocationHide`, POST /editorial/locations/{nodeId}/hide).
+    * @param nodeId nodeId
+    */
+  def editorialLocationHide(
+      nodeId: Long
+  ): F[Either[ExponentialError, EditorialContentResult]] =
+    monad.map(editorialLocationHideWithMeta(nodeId))(_.map(_.value))
+
+  /** Moves a location below another (GraphQL moveContent) (`editorialLocationMove`, POST /editorial/locations/{nodeId}/move), with the headers of the answer.
+    * @param nodeId nodeId
+    * @param body The JSON request body.
+    */
+  def editorialLocationMoveWithMeta(
+      nodeId: Long,
+      body: EditorialLocationMoveRequest
+  ): F[Either[ExponentialError, ApiResponse[EditorialContentResult]]] =
+    execute(
+      "editorialLocationMove",
+      "POST",
+      List("editorial", "locations", nodeId.toString, "move"),
+      List(),
+      List(),
+      Some(io.circe.Encoder[EditorialLocationMoveRequest].apply(body)),
+      Decoder[EditorialContentResult]
+    )
+
+  /** Moves a location below another (GraphQL moveContent) (`editorialLocationMove`, POST /editorial/locations/{nodeId}/move).
+    * @param nodeId nodeId
+    * @param body The JSON request body.
+    */
+  def editorialLocationMove(
+      nodeId: Long,
+      body: EditorialLocationMoveRequest
+  ): F[Either[ExponentialError, EditorialContentResult]] =
+    monad.map(editorialLocationMoveWithMeta(nodeId, body))(_.map(_.value))
+
+  /** Reveals a hidden location (GraphQL revealContent) (`editorialLocationReveal`, POST /editorial/locations/{nodeId}/reveal), with the headers of the answer.
+    * @param nodeId nodeId
+    */
+  def editorialLocationRevealWithMeta(
+      nodeId: Long
+  ): F[Either[ExponentialError, ApiResponse[EditorialContentResult]]] =
+    execute(
+      "editorialLocationReveal",
+      "POST",
+      List("editorial", "locations", nodeId.toString, "reveal"),
+      List(),
+      List(),
+      None,
+      Decoder[EditorialContentResult]
+    )
+
+  /** Reveals a hidden location (GraphQL revealContent) (`editorialLocationReveal`, POST /editorial/locations/{nodeId}/reveal).
+    * @param nodeId nodeId
+    */
+  def editorialLocationReveal(
+      nodeId: Long
+  ): F[Either[ExponentialError, EditorialContentResult]] =
+    monad.map(editorialLocationRevealWithMeta(nodeId))(_.map(_.value))
+
+  /** The drafts of the requester, newest first (content/draft) (`editorialMyDrafts`, GET /editorial/my-drafts), with the headers of the answer.
+    * @param limit limit
+    * @param offset offset
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def editorialMyDraftsWithMeta(
+      limit: Option[Long] = None,
+      offset: Option[Long] = None,
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, ApiResponse[EditorialMyDraftPage]]] =
+    execute(
+      "editorialMyDrafts",
+      "GET",
+      List("editorial", "my-drafts"),
+      List(("limit", limit.map(_.toString)), ("offset", offset.map(_.toString))),
+      List(("If-None-Match", ifNoneMatch)),
+      None,
+      Decoder[EditorialMyDraftPage]
+    )
+
+  /** The drafts of the requester, newest first (content/draft) (`editorialMyDrafts`, GET /editorial/my-drafts).
+    * @param limit limit
+    * @param offset offset
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def editorialMyDrafts(
+      limit: Option[Long] = None,
+      offset: Option[Long] = None,
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, EditorialMyDraftPage]] =
+    monad.map(editorialMyDraftsWithMeta(limit, offset, ifNoneMatch))(_.map(_.value))
+
+  /** The field-wise difference of two versions of an object (`editorialDiff`, GET /editorial/objects/{objectId}/diff), with the headers of the answer.
+    * @param objectId objectId
+    * @param from from
+    * @param to Default: the current version.
+    * @param language Default: the object's main language.
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def editorialDiffWithMeta(
+      objectId: Long,
+      from: Long,
+      to: Option[Long] = None,
+      language: Option[String] = None,
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, ApiResponse[EditorialDiff]]] =
+    execute(
+      "editorialDiff",
+      "GET",
+      List("editorial", "objects", objectId.toString, "diff"),
+      List(("from", Some(from).map(_.toString)), ("to", to.map(_.toString)), ("language", language)),
+      List(("If-None-Match", ifNoneMatch)),
+      None,
+      Decoder[EditorialDiff]
+    )
+
+  /** The field-wise difference of two versions of an object (`editorialDiff`, GET /editorial/objects/{objectId}/diff).
+    * @param objectId objectId
+    * @param from from
+    * @param to Default: the current version.
+    * @param language Default: the object's main language.
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def editorialDiff(
+      objectId: Long,
+      from: Long,
+      to: Option[Long] = None,
+      language: Option[String] = None,
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, EditorialDiff]] =
+    monad.map(editorialDiffWithMeta(objectId, from, to, language, ifNoneMatch))(_.map(_.value))
+
+  /** Creates a draft of an object, from the current or a given version, in a language (`editorialDraftsCreate`, POST /editorial/objects/{objectId}/drafts), with the headers of the answer.
+    * @param objectId objectId
+    * @param body The JSON request body.
+    */
+  def editorialDraftsCreateWithMeta(
+      objectId: Long,
+      body: Option[EditorialDraftsCreateRequest] = None
+  ): F[Either[ExponentialError, ApiResponse[EditorialVersion]]] =
+    execute(
+      "editorialDraftsCreate",
+      "POST",
+      List("editorial", "objects", objectId.toString, "drafts"),
+      List(),
+      List(),
+      body.map(io.circe.Encoder[EditorialDraftsCreateRequest].apply(_)),
+      Decoder[EditorialVersion]
+    )
+
+  /** Creates a draft of an object, from the current or a given version, in a language (`editorialDraftsCreate`, POST /editorial/objects/{objectId}/drafts).
+    * @param objectId objectId
+    * @param body The JSON request body.
+    */
+  def editorialDraftsCreate(
+      objectId: Long,
+      body: Option[EditorialDraftsCreateRequest] = None
+  ): F[Either[ExponentialError, EditorialVersion]] =
+    monad.map(editorialDraftsCreateWithMeta(objectId, body))(_.map(_.value))
+
+  /** Who is editing an object: its drafts changed in the last hour, by version, language and author id (`editorialEditing`, GET /editorial/objects/{objectId}/editing), with the headers of the answer.
+    * @param objectId objectId
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def editorialEditingWithMeta(
+      objectId: Long,
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, ApiResponse[EditorialEditing]]] =
+    execute(
+      "editorialEditing",
+      "GET",
+      List("editorial", "objects", objectId.toString, "editing"),
+      List(),
+      List(("If-None-Match", ifNoneMatch)),
+      None,
+      Decoder[EditorialEditing]
+    )
+
+  /** Who is editing an object: its drafts changed in the last hour, by version, language and author id (`editorialEditing`, GET /editorial/objects/{objectId}/editing).
+    * @param objectId objectId
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def editorialEditing(
+      objectId: Long,
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, EditorialEditing]] =
+    monad.map(editorialEditingWithMeta(objectId, ifNoneMatch))(_.map(_.value))
+
+  /** Places content at one more location (GraphQL addLocation) (`editorialLocationAdd`, POST /editorial/objects/{objectId}/locations), with the headers of the answer.
+    * @param objectId objectId
+    * @param body The JSON request body.
+    */
+  def editorialLocationAddWithMeta(
+      objectId: Long,
+      body: EditorialLocationAddRequest
+  ): F[Either[ExponentialError, ApiResponse[EditorialContentResult]]] =
+    execute(
+      "editorialLocationAdd",
+      "POST",
+      List("editorial", "objects", objectId.toString, "locations"),
+      List(),
+      List(),
+      Some(io.circe.Encoder[EditorialLocationAddRequest].apply(body)),
+      Decoder[EditorialContentResult]
+    )
+
+  /** Places content at one more location (GraphQL addLocation) (`editorialLocationAdd`, POST /editorial/objects/{objectId}/locations).
+    * @param objectId objectId
+    * @param body The JSON request body.
+    */
+  def editorialLocationAdd(
+      objectId: Long,
+      body: EditorialLocationAddRequest
+  ): F[Either[ExponentialError, EditorialContentResult]] =
+    monad.map(editorialLocationAddWithMeta(objectId, body))(_.map(_.value))
+
+  /** Takes the edit lock of an object in a language, or extends one's own; 409 locked while another user holds it (`editorialLockAcquire`, POST /editorial/objects/{objectId}/lock), with the headers of the answer.
+    * @param objectId objectId
+    * @param body The JSON request body.
+    */
+  def editorialLockAcquireWithMeta(
+      objectId: Long,
+      body: Option[EditorialLockAcquireRequest] = None
+  ): F[Either[ExponentialError, ApiResponse[EditorialLock]]] =
+    execute(
+      "editorialLockAcquire",
+      "POST",
+      List("editorial", "objects", objectId.toString, "lock"),
+      List(),
+      List(),
+      body.map(io.circe.Encoder[EditorialLockAcquireRequest].apply(_)),
+      Decoder[EditorialLock]
+    )
+
+  /** Takes the edit lock of an object in a language, or extends one's own; 409 locked while another user holds it (`editorialLockAcquire`, POST /editorial/objects/{objectId}/lock).
+    * @param objectId objectId
+    * @param body The JSON request body.
+    */
+  def editorialLockAcquire(
+      objectId: Long,
+      body: Option[EditorialLockAcquireRequest] = None
+  ): F[Either[ExponentialError, EditorialLock]] =
+    monad.map(editorialLockAcquireWithMeta(objectId, body))(_.map(_.value))
+
+  /** Who holds an object in a language for editing, since when and until when (`editorialLockGet`, GET /editorial/objects/{objectId}/lock), with the headers of the answer.
+    * @param objectId objectId
+    * @param language Default: the object's main language.
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def editorialLockGetWithMeta(
+      objectId: Long,
+      language: Option[String] = None,
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, ApiResponse[EditorialLock]]] =
+    execute(
+      "editorialLockGet",
+      "GET",
+      List("editorial", "objects", objectId.toString, "lock"),
+      List(("language", language)),
+      List(("If-None-Match", ifNoneMatch)),
+      None,
+      Decoder[EditorialLock]
+    )
+
+  /** Who holds an object in a language for editing, since when and until when (`editorialLockGet`, GET /editorial/objects/{objectId}/lock).
+    * @param objectId objectId
+    * @param language Default: the object's main language.
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def editorialLockGet(
+      objectId: Long,
+      language: Option[String] = None,
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, EditorialLock]] =
+    monad.map(editorialLockGetWithMeta(objectId, language, ifNoneMatch))(_.map(_.value))
+
+  /** Breaks the edit lock of another user (content/unlock); the break is audited and its holder told at the next store (`editorialLockForceRelease`, POST /editorial/objects/{objectId}/lock/force-release), with the headers of the answer.
+    * @param objectId objectId
+    * @param body The JSON request body.
+    */
+  def editorialLockForceReleaseWithMeta(
+      objectId: Long,
+      body: Option[EditorialLockForceReleaseRequest] = None
+  ): F[Either[ExponentialError, ApiResponse[EditorialLock]]] =
+    execute(
+      "editorialLockForceRelease",
+      "POST",
+      List("editorial", "objects", objectId.toString, "lock", "force-release"),
+      List(),
+      List(),
+      body.map(io.circe.Encoder[EditorialLockForceReleaseRequest].apply(_)),
+      Decoder[EditorialLock]
+    )
+
+  /** Breaks the edit lock of another user (content/unlock); the break is audited and its holder told at the next store (`editorialLockForceRelease`, POST /editorial/objects/{objectId}/lock/force-release).
+    * @param objectId objectId
+    * @param body The JSON request body.
+    */
+  def editorialLockForceRelease(
+      objectId: Long,
+      body: Option[EditorialLockForceReleaseRequest] = None
+  ): F[Either[ExponentialError, EditorialLock]] =
+    monad.map(editorialLockForceReleaseWithMeta(objectId, body))(_.map(_.value))
+
+  /** Gives back one's own edit lock of an object in a language (`editorialLockRelease`, POST /editorial/objects/{objectId}/lock/release), with the headers of the answer.
+    * @param objectId objectId
+    * @param body The JSON request body.
+    */
+  def editorialLockReleaseWithMeta(
+      objectId: Long,
+      body: Option[EditorialLockReleaseRequest] = None
+  ): F[Either[ExponentialError, ApiResponse[EditorialLock]]] =
+    execute(
+      "editorialLockRelease",
+      "POST",
+      List("editorial", "objects", objectId.toString, "lock", "release"),
+      List(),
+      List(),
+      body.map(io.circe.Encoder[EditorialLockReleaseRequest].apply(_)),
+      Decoder[EditorialLock]
+    )
+
+  /** Gives back one's own edit lock of an object in a language (`editorialLockRelease`, POST /editorial/objects/{objectId}/lock/release).
+    * @param objectId objectId
+    * @param body The JSON request body.
+    */
+  def editorialLockRelease(
+      objectId: Long,
+      body: Option[EditorialLockReleaseRequest] = None
+  ): F[Either[ExponentialError, EditorialLock]] =
+    monad.map(editorialLockReleaseWithMeta(objectId, body))(_.map(_.value))
+
+  /** When an object is to be published and taken down, and whether its class can be scheduled (`editorialSchedule`, GET /editorial/objects/{objectId}/schedule), with the headers of the answer.
+    * @param objectId objectId
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def editorialScheduleWithMeta(
+      objectId: Long,
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, ApiResponse[EditorialSchedule]]] =
+    execute(
+      "editorialSchedule",
+      "GET",
+      List("editorial", "objects", objectId.toString, "schedule"),
+      List(),
+      List(("If-None-Match", ifNoneMatch)),
+      None,
+      Decoder[EditorialSchedule]
+    )
+
+  /** When an object is to be published and taken down, and whether its class can be scheduled (`editorialSchedule`, GET /editorial/objects/{objectId}/schedule).
+    * @param objectId objectId
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def editorialSchedule(
+      objectId: Long,
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, EditorialSchedule]] =
+    monad.map(editorialScheduleWithMeta(objectId, ifNoneMatch))(_.map(_.value))
+
+  /** Adds a translation copied from the main language, with these fields (GraphQL translateContent) (`editorialTranslationAdd`, POST /editorial/objects/{objectId}/translations/{language}), with the headers of the answer.
+    * @param objectId objectId
+    * @param language language
+    * @param body The JSON request body.
+    */
+  def editorialTranslationAddWithMeta(
+      objectId: Long,
+      language: String,
+      body: Option[EditorialTranslationAddRequest] = None
+  ): F[Either[ExponentialError, ApiResponse[EditorialContentResult]]] =
+    execute(
+      "editorialTranslationAdd",
+      "POST",
+      List("editorial", "objects", objectId.toString, "translations", language),
+      List(),
+      List(),
+      body.map(io.circe.Encoder[EditorialTranslationAddRequest].apply(_)),
+      Decoder[EditorialContentResult]
+    )
+
+  /** Adds a translation copied from the main language, with these fields (GraphQL translateContent) (`editorialTranslationAdd`, POST /editorial/objects/{objectId}/translations/{language}).
+    * @param objectId objectId
+    * @param language language
+    * @param body The JSON request body.
+    */
+  def editorialTranslationAdd(
+      objectId: Long,
+      language: String,
+      body: Option[EditorialTranslationAddRequest] = None
+  ): F[Either[ExponentialError, EditorialContentResult]] =
+    monad.map(editorialTranslationAddWithMeta(objectId, language, body))(_.map(_.value))
+
+  /** Removes a translation (content/removetranslation); never the main or the last language (`editorialTranslationRemove`, DELETE /editorial/objects/{objectId}/translations/{language}), with the headers of the answer.
+    * @param objectId objectId
+    * @param language language
+    */
+  def editorialTranslationRemoveWithMeta(
+      objectId: Long,
+      language: String
+  ): F[Either[ExponentialError, ApiResponse[EditorialContentResult]]] =
+    execute(
+      "editorialTranslationRemove",
+      "DELETE",
+      List("editorial", "objects", objectId.toString, "translations", language),
+      List(),
+      List(),
+      None,
+      Decoder[EditorialContentResult]
+    )
+
+  /** Removes a translation (content/removetranslation); never the main or the last language (`editorialTranslationRemove`, DELETE /editorial/objects/{objectId}/translations/{language}).
+    * @param objectId objectId
+    * @param language language
+    */
+  def editorialTranslationRemove(
+      objectId: Long,
+      language: String
+  ): F[Either[ExponentialError, EditorialContentResult]] =
+    monad.map(editorialTranslationRemoveWithMeta(objectId, language))(_.map(_.value))
+
+  /** The versions of an object the requester may read, newest first (`editorialVersions`, GET /editorial/objects/{objectId}/versions), with the headers of the answer.
+    * @param objectId objectId
+    * @param status status
+    * @param limit limit
+    * @param offset offset
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def editorialVersionsWithMeta(
+      objectId: Long,
+      status: Option[EditorialVersionsStatus] = None,
+      limit: Option[Long] = None,
+      offset: Option[Long] = None,
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, ApiResponse[EditorialVersionPage]]] =
+    execute(
+      "editorialVersions",
+      "GET",
+      List("editorial", "objects", objectId.toString, "versions"),
+      List(("status", status.map(_.value)), ("limit", limit.map(_.toString)), ("offset", offset.map(_.toString))),
+      List(("If-None-Match", ifNoneMatch)),
+      None,
+      Decoder[EditorialVersionPage]
+    )
+
+  /** The versions of an object the requester may read, newest first (`editorialVersions`, GET /editorial/objects/{objectId}/versions).
+    * @param objectId objectId
+    * @param status status
+    * @param limit limit
+    * @param offset offset
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def editorialVersions(
+      objectId: Long,
+      status: Option[EditorialVersionsStatus] = None,
+      limit: Option[Long] = None,
+      offset: Option[Long] = None,
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, EditorialVersionPage]] =
+    monad.map(editorialVersionsWithMeta(objectId, status, limit, offset, ifNoneMatch))(_.map(_.value))
+
+  /** One version of an object (`editorialVersion`, GET /editorial/objects/{objectId}/versions/{version}), with the headers of the answer.
+    * @param objectId objectId
+    * @param version version
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def editorialVersionWithMeta(
+      objectId: Long,
+      version: Long,
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, ApiResponse[EditorialVersion]]] =
+    execute(
+      "editorialVersion",
+      "GET",
+      List("editorial", "objects", objectId.toString, "versions", version.toString),
+      List(),
+      List(("If-None-Match", ifNoneMatch)),
+      None,
+      Decoder[EditorialVersion]
+    )
+
+  /** One version of an object (`editorialVersion`, GET /editorial/objects/{objectId}/versions/{version}).
+    * @param objectId objectId
+    * @param version version
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def editorialVersion(
+      objectId: Long,
+      version: Long,
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, EditorialVersion]] =
+    monad.map(editorialVersionWithMeta(objectId, version, ifNoneMatch))(_.map(_.value))
+
+  /** Discards a draft the requester may remove (`editorialDraftsDiscard`, POST /editorial/objects/{objectId}/versions/{version}/discard), with the headers of the answer.
+    * @param objectId objectId
+    * @param version version
+    */
+  def editorialDraftsDiscardWithMeta(
+      objectId: Long,
+      version: Long
+  ): F[Either[ExponentialError, ApiResponse[EditorialVersion]]] =
+    execute(
+      "editorialDraftsDiscard",
+      "POST",
+      List("editorial", "objects", objectId.toString, "versions", version.toString, "discard"),
+      List(),
+      List(),
+      None,
+      Decoder[EditorialVersion]
+    )
+
+  /** Discards a draft the requester may remove (`editorialDraftsDiscard`, POST /editorial/objects/{objectId}/versions/{version}/discard).
+    * @param objectId objectId
+    * @param version version
+    */
+  def editorialDraftsDiscard(
+      objectId: Long,
+      version: Long
+  ): F[Either[ExponentialError, EditorialVersion]] =
+    monad.map(editorialDraftsDiscardWithMeta(objectId, version))(_.map(_.value))
+
+  /** What the edit form of a draft of the requester shows (content/edit/edit.tpl): the object, its class, the language, the fields with their datatype and stored value, and the session's form token. The form posts to content/edit (`editorialDraftsForm`, GET /editorial/objects/{objectId}/versions/{version}/form), with the headers of the answer.
+    * @param objectId objectId
+    * @param version version
+    * @param language Default: the draft's initial language.
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def editorialDraftsFormWithMeta(
+      objectId: Long,
+      version: Long,
+      language: Option[String] = None,
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, ApiResponse[EditorialForm]]] =
+    execute(
+      "editorialDraftsForm",
+      "GET",
+      List("editorial", "objects", objectId.toString, "versions", version.toString, "form"),
+      List(("language", language)),
+      List(("If-None-Match", ifNoneMatch)),
+      None,
+      Decoder[EditorialForm]
+    )
+
+  /** What the edit form of a draft of the requester shows (content/edit/edit.tpl): the object, its class, the language, the fields with their datatype and stored value, and the session's form token. The form posts to content/edit (`editorialDraftsForm`, GET /editorial/objects/{objectId}/versions/{version}/form).
+    * @param objectId objectId
+    * @param version version
+    * @param language Default: the draft's initial language.
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def editorialDraftsForm(
+      objectId: Long,
+      version: Long,
+      language: Option[String] = None,
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, EditorialForm]] =
+    monad.map(editorialDraftsFormWithMeta(objectId, version, language, ifNoneMatch))(_.map(_.value))
+
+  /** A short-lived token to read a version with preview(token:) (GraphQL createPreviewToken) (`editorialPreviewToken`, POST /editorial/objects/{objectId}/versions/{version}/preview-token), with the headers of the answer.
+    * @param objectId objectId
+    * @param version version
+    * @param body The JSON request body.
+    */
+  def editorialPreviewTokenWithMeta(
+      objectId: Long,
+      version: Long,
+      body: Option[EditorialPreviewTokenRequest] = None
+  ): F[Either[ExponentialError, ApiResponse[EditorialPreviewToken]]] =
+    execute(
+      "editorialPreviewToken",
+      "POST",
+      List("editorial", "objects", objectId.toString, "versions", version.toString, "preview-token"),
+      List(),
+      List(),
+      body.map(io.circe.Encoder[EditorialPreviewTokenRequest].apply(_)),
+      Decoder[EditorialPreviewToken]
+    )
+
+  /** A short-lived token to read a version with preview(token:) (GraphQL createPreviewToken) (`editorialPreviewToken`, POST /editorial/objects/{objectId}/versions/{version}/preview-token).
+    * @param objectId objectId
+    * @param version version
+    * @param body The JSON request body.
+    */
+  def editorialPreviewToken(
+      objectId: Long,
+      version: Long,
+      body: Option[EditorialPreviewTokenRequest] = None
+  ): F[Either[ExponentialError, EditorialPreviewToken]] =
+    monad.map(editorialPreviewTokenWithMeta(objectId, version, body))(_.map(_.value))
+
+  /** Publishes a draft of the requester through content/publish (its workflows, an approval or a wait-until-date event, apply) (`editorialDraftsPublish`, POST /editorial/objects/{objectId}/versions/{version}/publish), with the headers of the answer.
+    * @param objectId objectId
+    * @param version version
+    */
+  def editorialDraftsPublishWithMeta(
+      objectId: Long,
+      version: Long
+  ): F[Either[ExponentialError, ApiResponse[EditorialScheduleResult]]] =
+    execute(
+      "editorialDraftsPublish",
+      "POST",
+      List("editorial", "objects", objectId.toString, "versions", version.toString, "publish"),
+      List(),
+      List(),
+      None,
+      Decoder[EditorialScheduleResult]
+    )
+
+  /** Publishes a draft of the requester through content/publish (its workflows, an approval or a wait-until-date event, apply) (`editorialDraftsPublish`, POST /editorial/objects/{objectId}/versions/{version}/publish).
+    * @param objectId objectId
+    * @param version version
+    */
+  def editorialDraftsPublish(
+      objectId: Long,
+      version: Long
+  ): F[Either[ExponentialError, EditorialScheduleResult]] =
+    monad.map(editorialDraftsPublishWithMeta(objectId, version))(_.map(_.value))
+
+  /** Writes the publish and take-down dates into a draft of the requester, and publishes it to wait for the date when asked (`editorialScheduleSet`, POST /editorial/objects/{objectId}/versions/{version}/schedule), with the headers of the answer.
+    * @param objectId objectId
+    * @param version version
+    * @param body The JSON request body.
+    */
+  def editorialScheduleSetWithMeta(
+      objectId: Long,
+      version: Long,
+      body: Option[EditorialScheduleSetRequest] = None
+  ): F[Either[ExponentialError, ApiResponse[EditorialScheduleResult]]] =
+    execute(
+      "editorialScheduleSet",
+      "POST",
+      List("editorial", "objects", objectId.toString, "versions", version.toString, "schedule"),
+      List(),
+      List(),
+      body.map(io.circe.Encoder[EditorialScheduleSetRequest].apply(_)),
+      Decoder[EditorialScheduleResult]
+    )
+
+  /** Writes the publish and take-down dates into a draft of the requester, and publishes it to wait for the date when asked (`editorialScheduleSet`, POST /editorial/objects/{objectId}/versions/{version}/schedule).
+    * @param objectId objectId
+    * @param version version
+    * @param body The JSON request body.
+    */
+  def editorialScheduleSet(
+      objectId: Long,
+      version: Long,
+      body: Option[EditorialScheduleSetRequest] = None
+  ): F[Either[ExponentialError, EditorialScheduleResult]] =
+    monad.map(editorialScheduleSetWithMeta(objectId, version, body))(_.map(_.value))
+
   /** The content at a location (`getLocation`, GET /locations/{locationId}), with the headers of the answer.
     * @param locationId The location (node) id.
     * @param lang The translation to read (eng-GB); default: the siteaccess languages in order.
@@ -151,9 +1085,11 @@ trait ExponentialApi[F[_]] {
   ): F[Either[ExponentialError, ApiResponse[Content]]] =
     execute(
       "getLocation",
+      "GET",
       List("locations", locationId.toString),
       List(("lang", lang.orElse(config.language)), ("imageAliases", imageAliases.orElse(config.imageAliases))),
       List(("If-None-Match", ifNoneMatch)),
+      None,
       Decoder[Content]
     )
 
@@ -182,7 +1118,7 @@ trait ExponentialApi[F[_]] {
     * @param order ASC or DESC (with sort).
     * @param classIdentifier Comma separated class identifiers: only these.
     * @param depth How deep (default 1: the children).
-    * @param ifNoneMatch The ETag of an earlier answer: the API answers 304 when it is still current.
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
     */
   def listChildrenWithMeta(
       locationId: Long,
@@ -199,9 +1135,11 @@ trait ExponentialApi[F[_]] {
   ): F[Either[ExponentialError, ApiResponse[ContentPage]]] =
     execute(
       "listChildren",
+      "GET",
       List("locations", locationId.toString, "children"),
       List(("lang", lang.orElse(config.language)), ("imageAliases", imageAliases.orElse(config.imageAliases)), ("limit", limit.map(_.toString)), ("offset", offset.map(_.toString)), ("cursor", cursor), ("sort", sort.map(_.value)), ("order", order.map(_.value)), ("class", classIdentifier), ("depth", depth.map(_.toString))),
       List(("If-None-Match", ifNoneMatch)),
+      None,
       Decoder[ContentPage]
     )
 
@@ -216,7 +1154,7 @@ trait ExponentialApi[F[_]] {
     * @param order ASC or DESC (with sort).
     * @param classIdentifier Comma separated class identifiers: only these.
     * @param depth How deep (default 1: the children).
-    * @param ifNoneMatch The ETag of an earlier answer: the API answers 304 when it is still current.
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
     */
   def listChildren(
       locationId: Long,
@@ -233,22 +1171,236 @@ trait ExponentialApi[F[_]] {
   ): F[Either[ExponentialError, ContentPage]] =
     monad.map(listChildrenWithMeta(locationId, lang, imageAliases, limit, offset, cursor, sort, order, classIdentifier, depth, ifNoneMatch))(_.map(_.value))
 
+  /** The image aliases of the site: sizes, filters and the formats it negotiates (`mediaAliases`, GET /media/aliases), with the headers of the answer.
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def mediaAliasesWithMeta(
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, ApiResponse[MediaAliases]]] =
+    execute(
+      "mediaAliases",
+      "GET",
+      List("media", "aliases"),
+      List(),
+      List(("If-None-Match", ifNoneMatch)),
+      None,
+      Decoder[MediaAliases]
+    )
+
+  /** The image aliases of the site: sizes, filters and the formats it negotiates (`mediaAliases`, GET /media/aliases).
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def mediaAliases(
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, MediaAliases]] =
+    monad.map(mediaAliasesWithMeta(ifNoneMatch))(_.map(_.value))
+
+  /** An image or file field: name, type, size, dimensions, PDF pages and EXIF without position (`mediaMetadata`, GET /media/files/{contentId}/{attribute}), with the headers of the answer.
+    * @param contentId contentId
+    * @param attribute attribute
+    * @param language language
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def mediaMetadataWithMeta(
+      contentId: Long,
+      attribute: String,
+      language: Option[String] = None,
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, ApiResponse[MediaMetadata]]] =
+    execute(
+      "mediaMetadata",
+      "GET",
+      List("media", "files", contentId.toString, attribute),
+      List(("language", language)),
+      List(("If-None-Match", ifNoneMatch)),
+      None,
+      Decoder[MediaMetadata]
+    )
+
+  /** An image or file field: name, type, size, dimensions, PDF pages and EXIF without position (`mediaMetadata`, GET /media/files/{contentId}/{attribute}).
+    * @param contentId contentId
+    * @param attribute attribute
+    * @param language language
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def mediaMetadata(
+      contentId: Long,
+      attribute: String,
+      language: Option[String] = None,
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, MediaMetadata]] =
+    monad.map(mediaMetadataWithMeta(contentId, attribute, language, ifNoneMatch))(_.map(_.value))
+
+  /** An image field: its variations, a srcset, the focal point and crop, the alternative text (`mediaImage`, GET /media/images/{contentId}/{attribute}), with the headers of the answer.
+    * @param contentId contentId
+    * @param attribute attribute
+    * @param language language
+    * @param aliases The aliases to answer (default: every alias of AliasList[]).
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def mediaImageWithMeta(
+      contentId: Long,
+      attribute: String,
+      language: Option[String] = None,
+      aliases: Option[List[String]] = None,
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, ApiResponse[MediaImage]]] =
+    execute(
+      "mediaImage",
+      "GET",
+      List("media", "images", contentId.toString, attribute),
+      List(("language", language), ("aliases", aliases.map(_.mkString(",")))),
+      List(("If-None-Match", ifNoneMatch)),
+      None,
+      Decoder[MediaImage]
+    )
+
+  /** An image field: its variations, a srcset, the focal point and crop, the alternative text (`mediaImage`, GET /media/images/{contentId}/{attribute}).
+    * @param contentId contentId
+    * @param attribute attribute
+    * @param language language
+    * @param aliases The aliases to answer (default: every alias of AliasList[]).
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def mediaImage(
+      contentId: Long,
+      attribute: String,
+      language: Option[String] = None,
+      aliases: Option[List[String]] = None,
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, MediaImage]] =
+    monad.map(mediaImageWithMeta(contentId, attribute, language, aliases, ifNoneMatch))(_.map(_.value))
+
+  /** Sets (or removes, with null) the focal point and the crop rectangle of an image field in a draft of the requester (`mediaFocalPointSet`, POST /media/images/{contentId}/{attribute}/focal-point), with the headers of the answer.
+    * @param contentId contentId
+    * @param attribute attribute
+    * @param body The JSON request body.
+    */
+  def mediaFocalPointSetWithMeta(
+      contentId: Long,
+      attribute: String,
+      body: MediaFocalPointSetRequest
+  ): F[Either[ExponentialError, ApiResponse[MediaFocalPointResult]]] =
+    execute(
+      "mediaFocalPointSet",
+      "POST",
+      List("media", "images", contentId.toString, attribute, "focal-point"),
+      List(),
+      List(),
+      Some(io.circe.Encoder[MediaFocalPointSetRequest].apply(body)),
+      Decoder[MediaFocalPointResult]
+    )
+
+  /** Sets (or removes, with null) the focal point and the crop rectangle of an image field in a draft of the requester (`mediaFocalPointSet`, POST /media/images/{contentId}/{attribute}/focal-point).
+    * @param contentId contentId
+    * @param attribute attribute
+    * @param body The JSON request body.
+    */
+  def mediaFocalPointSet(
+      contentId: Long,
+      attribute: String,
+      body: MediaFocalPointSetRequest
+  ): F[Either[ExponentialError, MediaFocalPointResult]] =
+    monad.map(mediaFocalPointSetWithMeta(contentId, attribute, body))(_.map(_.value))
+
+  /** A short-lived signed address to send one file to, for a file field of a draft of the requester (`mediaUploadSign`, POST /media/uploads), with the headers of the answer.
+    * @param body The JSON request body.
+    */
+  def mediaUploadSignWithMeta(
+      body: MediaUploadSignRequest
+  ): F[Either[ExponentialError, ApiResponse[MediaUploadSigned]]] =
+    execute(
+      "mediaUploadSign",
+      "POST",
+      List("media", "uploads"),
+      List(),
+      List(),
+      Some(io.circe.Encoder[MediaUploadSignRequest].apply(body)),
+      Decoder[MediaUploadSigned]
+    )
+
+  /** A short-lived signed address to send one file to, for a file field of a draft of the requester (`mediaUploadSign`, POST /media/uploads).
+    * @param body The JSON request body.
+    */
+  def mediaUploadSign(
+      body: MediaUploadSignRequest
+  ): F[Either[ExponentialError, MediaUploadSigned]] =
+    monad.map(mediaUploadSignWithMeta(body))(_.map(_.value))
+
+  /** An upload of the requester: received, refused with the reason, committed (`mediaUploadStatus`, GET /media/uploads/{uploadId}), with the headers of the answer.
+    * @param uploadId uploadId
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def mediaUploadStatusWithMeta(
+      uploadId: String,
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, ApiResponse[MediaUpload]]] =
+    execute(
+      "mediaUploadStatus",
+      "GET",
+      List("media", "uploads", uploadId),
+      List(),
+      List(("If-None-Match", ifNoneMatch)),
+      None,
+      Decoder[MediaUpload]
+    )
+
+  /** An upload of the requester: received, refused with the reason, committed (`mediaUploadStatus`, GET /media/uploads/{uploadId}).
+    * @param uploadId uploadId
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
+    */
+  def mediaUploadStatus(
+      uploadId: String,
+      ifNoneMatch: Option[String] = None
+  ): F[Either[ExponentialError, MediaUpload]] =
+    monad.map(mediaUploadStatusWithMeta(uploadId, ifNoneMatch))(_.map(_.value))
+
+  /** Writes a received and checked upload into its field of the draft (the draft is not published) (`mediaUploadCommit`, POST /media/uploads/{uploadId}/commit), with the headers of the answer.
+    * @param uploadId uploadId
+    * @param body The JSON request body.
+    */
+  def mediaUploadCommitWithMeta(
+      uploadId: String,
+      body: Option[MediaUploadCommitRequest] = None
+  ): F[Either[ExponentialError, ApiResponse[MediaUpload]]] =
+    execute(
+      "mediaUploadCommit",
+      "POST",
+      List("media", "uploads", uploadId, "commit"),
+      List(),
+      List(),
+      body.map(io.circe.Encoder[MediaUploadCommitRequest].apply(_)),
+      Decoder[MediaUpload]
+    )
+
+  /** Writes a received and checked upload into its field of the draft (the draft is not published) (`mediaUploadCommit`, POST /media/uploads/{uploadId}/commit).
+    * @param uploadId uploadId
+    * @param body The JSON request body.
+    */
+  def mediaUploadCommit(
+      uploadId: String,
+      body: Option[MediaUploadCommitRequest] = None
+  ): F[Either[ExponentialError, MediaUpload]] =
+    monad.map(mediaUploadCommitWithMeta(uploadId, body))(_.map(_.value))
+
   /** This document (also at /api/openapi.json) (`getOpenApiDocument`, GET /openapi.json), with the headers of the answer.
-    * @param ifNoneMatch The ETag of an earlier answer: the API answers 304 when it is still current.
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
     */
   def getOpenApiDocumentWithMeta(
       ifNoneMatch: Option[String] = None
   ): F[Either[ExponentialError, ApiResponse[io.circe.JsonObject]]] =
     execute(
       "getOpenApiDocument",
+      "GET",
       List("openapi.json"),
       List(),
       List(("If-None-Match", ifNoneMatch)),
+      None,
       Decoder[io.circe.JsonObject]
     )
 
   /** This document (also at /api/openapi.json) (`getOpenApiDocument`, GET /openapi.json).
-    * @param ifNoneMatch The ETag of an earlier answer: the API answers 304 when it is still current.
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
     */
   def getOpenApiDocument(
       ifNoneMatch: Option[String] = None
@@ -256,38 +1408,44 @@ trait ExponentialApi[F[_]] {
     monad.map(getOpenApiDocumentWithMeta(ifNoneMatch))(_.map(_.value))
 
   /** The content at a URL alias of the site (/about/company) (`resolvePath`, GET /resolve), with the headers of the answer.
-    * @param path The URL alias; / is the root of the siteaccess.
+    * @param urlAlias The URL alias; / is the root of the siteaccess.
+    * @param path Deprecated since 6.0.15, use urlAlias: the URL alias; urlAlias wins when both are sent.
     * @param lang The translation to read (eng-GB); default: the siteaccess languages in order.
     * @param imageAliases Comma separated image aliases each image field lists (default rest.ini ImageAliases[]).
     * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
     */
   def resolvePathWithMeta(
-      path: String,
+      urlAlias: Option[String] = None,
+      path: Option[String] = None,
       lang: Option[String] = None,
       imageAliases: Option[String] = None,
       ifNoneMatch: Option[String] = None
   ): F[Either[ExponentialError, ApiResponse[Content]]] =
     execute(
       "resolvePath",
+      "GET",
       List("resolve"),
-      List(("path", Some(path)), ("lang", lang.orElse(config.language)), ("imageAliases", imageAliases.orElse(config.imageAliases))),
+      List(("urlAlias", urlAlias), ("path", path), ("lang", lang.orElse(config.language)), ("imageAliases", imageAliases.orElse(config.imageAliases))),
       List(("If-None-Match", ifNoneMatch)),
+      None,
       Decoder[Content]
     )
 
   /** The content at a URL alias of the site (/about/company) (`resolvePath`, GET /resolve).
-    * @param path The URL alias; / is the root of the siteaccess.
+    * @param urlAlias The URL alias; / is the root of the siteaccess.
+    * @param path Deprecated since 6.0.15, use urlAlias: the URL alias; urlAlias wins when both are sent.
     * @param lang The translation to read (eng-GB); default: the siteaccess languages in order.
     * @param imageAliases Comma separated image aliases each image field lists (default rest.ini ImageAliases[]).
     * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
     */
   def resolvePath(
-      path: String,
+      urlAlias: Option[String] = None,
+      path: Option[String] = None,
       lang: Option[String] = None,
       imageAliases: Option[String] = None,
       ifNoneMatch: Option[String] = None
   ): F[Either[ExponentialError, Content]] =
-    monad.map(resolvePathWithMeta(path, lang, imageAliases, ifNoneMatch))(_.map(_.value))
+    monad.map(resolvePathWithMeta(urlAlias, path, lang, imageAliases, ifNoneMatch))(_.map(_.value))
 
   /** Search with the search engine of the site (`search`, GET /search), with the headers of the answer.
     * @param q The words to search for.
@@ -298,7 +1456,7 @@ trait ExponentialApi[F[_]] {
     * @param limit Items per page (rest.ini DefaultLimit, at most MaxLimit).
     * @param offset Items to skip.
     * @param cursor The nextCursor of the page before (instead of offset).
-    * @param ifNoneMatch The ETag of an earlier answer: the API answers 304 when it is still current.
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
     */
   def searchWithMeta(
       q: String,
@@ -313,9 +1471,11 @@ trait ExponentialApi[F[_]] {
   ): F[Either[ExponentialError, ApiResponse[ContentPage]]] =
     execute(
       "search",
+      "GET",
       List("search"),
       List(("q", Some(q)), ("class", classIdentifier), ("parentLocationId", parentLocationId.map(_.toString)), ("lang", lang.orElse(config.language)), ("imageAliases", imageAliases.orElse(config.imageAliases)), ("limit", limit.map(_.toString)), ("offset", offset.map(_.toString)), ("cursor", cursor)),
       List(("If-None-Match", ifNoneMatch)),
+      None,
       Decoder[ContentPage]
     )
 
@@ -328,7 +1488,7 @@ trait ExponentialApi[F[_]] {
     * @param limit Items per page (rest.ini DefaultLimit, at most MaxLimit).
     * @param offset Items to skip.
     * @param cursor The nextCursor of the page before (instead of offset).
-    * @param ifNoneMatch The ETag of an earlier answer: the API answers 304 when it is still current.
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
     */
   def search(
       q: String,
@@ -344,21 +1504,23 @@ trait ExponentialApi[F[_]] {
     monad.map(searchWithMeta(q, classIdentifier, parentLocationId, lang, imageAliases, limit, offset, cursor, ifNoneMatch))(_.map(_.value))
 
   /** The API version, the kernel version and the schema hashes (`getVersion`, GET /version), with the headers of the answer.
-    * @param ifNoneMatch The ETag of an earlier answer: the API answers 304 when it is still current.
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
     */
   def getVersionWithMeta(
       ifNoneMatch: Option[String] = None
   ): F[Either[ExponentialError, ApiResponse[Version]]] =
     execute(
       "getVersion",
+      "GET",
       List("version"),
       List(),
       List(("If-None-Match", ifNoneMatch)),
+      None,
       Decoder[Version]
     )
 
   /** The API version, the kernel version and the schema hashes (`getVersion`, GET /version).
-    * @param ifNoneMatch The ETag of an earlier answer: the API answers 304 when it is still current.
+    * @param ifNoneMatch The ETag of an answer the client has: 304 when it is still current.
     */
   def getVersion(
       ifNoneMatch: Option[String] = None

@@ -4,6 +4,152 @@ package earth.exponential.cms.models
 
 import io.circe.{Decoder, Encoder, Json}
 
+final case class AccessCapabilities(
+    signedIn: Boolean,
+    nodes: List[AccessNode]
+)
+
+object AccessCapabilities {
+  implicit lazy val decoder: Decoder[AccessCapabilities] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("signedIn").as[Boolean]
+      f1 <- c.downField("nodes").as[List[AccessNode]]
+    } yield AccessCapabilities(f0, f1)
+  }
+
+  implicit lazy val encoder: Encoder[AccessCapabilities] = Encoder.instance { v =>
+    Json.obj(
+      "signedIn" -> Encoder[Boolean].apply(v.signedIn),
+      "nodes" -> Encoder[List[AccessNode]].apply(v.nodes)
+    )
+  }
+}
+
+final case class AccessChecks(
+    items: List[AccessResult]
+)
+
+object AccessChecks {
+  implicit lazy val decoder: Decoder[AccessChecks] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("items").as[List[AccessResult]]
+    } yield AccessChecks(f0)
+  }
+
+  implicit lazy val encoder: Encoder[AccessChecks] = Encoder.instance { v =>
+    Json.obj(
+      "items" -> Encoder[List[AccessResult]].apply(v.items)
+    )
+  }
+}
+
+final case class AccessNode(
+    nodeId: Long,
+    read: Boolean,
+    edit: Boolean,
+    remove: Boolean,
+    hide: Boolean,
+    /** Move it away (where to is checked per target). */
+    move: Boolean,
+    addLocation: Boolean,
+    removeLocation: Boolean,
+    /** Create something below it. */
+    create: Boolean,
+    /** The classes the requester may create below it (identifiers). */
+    createClasses: List[String],
+    /** The languages of the content the requester may edit (locales). */
+    editLanguages: List[String],
+    /** The languages the requester may add a translation in. */
+    createLanguages: List[String],
+    /** Compare its versions. */
+    diff: Boolean
+)
+
+object AccessNode {
+  implicit lazy val decoder: Decoder[AccessNode] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("nodeId").as[Long]
+      f1 <- c.downField("read").as[Boolean]
+      f2 <- c.downField("edit").as[Boolean]
+      f3 <- c.downField("remove").as[Boolean]
+      f4 <- c.downField("hide").as[Boolean]
+      f5 <- c.downField("move").as[Boolean]
+      f6 <- c.downField("addLocation").as[Boolean]
+      f7 <- c.downField("removeLocation").as[Boolean]
+      f8 <- c.downField("create").as[Boolean]
+      f9 <- c.downField("createClasses").as[List[String]]
+      f10 <- c.downField("editLanguages").as[List[String]]
+      f11 <- c.downField("createLanguages").as[List[String]]
+      f12 <- c.downField("diff").as[Boolean]
+    } yield AccessNode(f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12)
+  }
+
+  implicit lazy val encoder: Encoder[AccessNode] = Encoder.instance { v =>
+    Json.obj(
+      "nodeId" -> Encoder[Long].apply(v.nodeId),
+      "read" -> Encoder[Boolean].apply(v.read),
+      "edit" -> Encoder[Boolean].apply(v.edit),
+      "remove" -> Encoder[Boolean].apply(v.remove),
+      "hide" -> Encoder[Boolean].apply(v.hide),
+      "move" -> Encoder[Boolean].apply(v.move),
+      "addLocation" -> Encoder[Boolean].apply(v.addLocation),
+      "removeLocation" -> Encoder[Boolean].apply(v.removeLocation),
+      "create" -> Encoder[Boolean].apply(v.create),
+      "createClasses" -> Encoder[List[String]].apply(v.createClasses),
+      "editLanguages" -> Encoder[List[String]].apply(v.editLanguages),
+      "createLanguages" -> Encoder[List[String]].apply(v.createLanguages),
+      "diff" -> Encoder[Boolean].apply(v.diff)
+    )
+  }
+}
+
+final case class AccessResult(
+    module: String,
+    function: String,
+    /** limited: by sections, subtrees, classes or the like, which are not answered. */
+    access: AccessResultAccess
+)
+
+object AccessResult {
+  implicit lazy val decoder: Decoder[AccessResult] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("module").as[String]
+      f1 <- c.downField("function").as[String]
+      f2 <- c.downField("access").as[AccessResultAccess]
+    } yield AccessResult(f0, f1, f2)
+  }
+
+  implicit lazy val encoder: Encoder[AccessResult] = Encoder.instance { v =>
+    Json.obj(
+      "module" -> Encoder[String].apply(v.module),
+      "function" -> Encoder[String].apply(v.function),
+      "access" -> Encoder[AccessResultAccess].apply(v.access)
+    )
+  }
+}
+
+/** limited: by sections, subtrees, classes or the like, which are not answered. */
+sealed abstract class AccessResultAccess(val value: String) extends Product with Serializable {
+  override def toString: String = value
+}
+
+object AccessResultAccess {
+  case object Yes extends AccessResultAccess("yes")
+  case object Limited extends AccessResultAccess("limited")
+  case object No extends AccessResultAccess("no")
+
+  /** A value this client does not know yet: a newer installation sends it. */
+  final case class Unknown(override val value: String) extends AccessResultAccess(value)
+
+  /** The values this client knows. */
+  val values: List[AccessResultAccess] = List(Yes, Limited, No)
+
+  def fromValue(value: String): AccessResultAccess = values.find(_.value == value).getOrElse(Unknown(value))
+
+  implicit lazy val decoder: Decoder[AccessResultAccess] = Decoder.decodeString.map(fromValue)
+  implicit lazy val encoder: Encoder[AccessResultAccess] = Encoder.encodeString.contramap(_.value)
+}
+
 /** An author of an authors field. */
 final case class Author(
     name: Option[String]
@@ -55,6 +201,78 @@ object BinaryFile {
       "url" -> Encoder[Option[String]].apply(v.url),
       "storedName" -> Encoder[Option[String]].apply(v.storedName),
       "path" -> Encoder[Option[String]].apply(v.path)
+    )
+  }
+}
+
+/** Content of any class. */
+final case class Content(
+    /** The content object id. */
+    id: Long,
+    remoteId: String,
+    classIdentifier: String,
+    className: String,
+    /** The name, in the translation read. */
+    name: String,
+    /** The translation the fields are read in (eng-GB). */
+    language: String,
+    languages: List[String],
+    mainLanguage: String,
+    published: Option[java.time.OffsetDateTime],
+    modified: Option[java.time.OffsetDateTime],
+    ownerId: Option[Long],
+    sectionId: Option[Long],
+    mainLocationId: Option[Long],
+    /** The address on the site, in this siteaccess. */
+    url: Option[String],
+    location: Option[Location],
+    /** This content in the API. */
+    href: String,
+    fields: io.circe.JsonObject
+)
+
+object Content {
+  implicit lazy val decoder: Decoder[Content] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("id").as[Long]
+      f1 <- c.downField("remoteId").as[String]
+      f2 <- c.downField("classIdentifier").as[String]
+      f3 <- c.downField("className").as[String]
+      f4 <- c.downField("name").as[String]
+      f5 <- c.downField("language").as[String]
+      f6 <- c.downField("languages").as[List[String]]
+      f7 <- c.downField("mainLanguage").as[String]
+      f8 <- c.downField("published").as[Option[java.time.OffsetDateTime]]
+      f9 <- c.downField("modified").as[Option[java.time.OffsetDateTime]]
+      f10 <- c.downField("ownerId").as[Option[Long]]
+      f11 <- c.downField("sectionId").as[Option[Long]]
+      f12 <- c.downField("mainLocationId").as[Option[Long]]
+      f13 <- c.downField("url").as[Option[String]]
+      f14 <- c.downField("location").as[Option[Location]]
+      f15 <- c.downField("href").as[String]
+      f16 <- c.downField("fields").as[io.circe.JsonObject]
+    } yield Content(f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16)
+  }
+
+  implicit lazy val encoder: Encoder[Content] = Encoder.instance { v =>
+    Json.obj(
+      "id" -> Encoder[Long].apply(v.id),
+      "remoteId" -> Encoder[String].apply(v.remoteId),
+      "classIdentifier" -> Encoder[String].apply(v.classIdentifier),
+      "className" -> Encoder[String].apply(v.className),
+      "name" -> Encoder[String].apply(v.name),
+      "language" -> Encoder[String].apply(v.language),
+      "languages" -> Encoder[List[String]].apply(v.languages),
+      "mainLanguage" -> Encoder[String].apply(v.mainLanguage),
+      "published" -> Encoder[Option[java.time.OffsetDateTime]].apply(v.published),
+      "modified" -> Encoder[Option[java.time.OffsetDateTime]].apply(v.modified),
+      "ownerId" -> Encoder[Option[Long]].apply(v.ownerId),
+      "sectionId" -> Encoder[Option[Long]].apply(v.sectionId),
+      "mainLocationId" -> Encoder[Option[Long]].apply(v.mainLocationId),
+      "url" -> Encoder[Option[String]].apply(v.url),
+      "location" -> Encoder[Option[Location]].apply(v.location),
+      "href" -> Encoder[String].apply(v.href),
+      "fields" -> Encoder[io.circe.JsonObject].apply(v.fields)
     )
   }
 }
@@ -348,6 +566,1470 @@ object CurrencyPrice {
       "type" -> Encoder[Option[Long]].apply(v.`type`)
     )
   }
+}
+
+final case class EditorialApprovalApproveRequest(
+    /** A comment kept as a message of the item. */
+    comment: Option[String]
+)
+
+object EditorialApprovalApproveRequest {
+  implicit lazy val decoder: Decoder[EditorialApprovalApproveRequest] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("comment").as[Option[String]]
+    } yield EditorialApprovalApproveRequest(f0)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialApprovalApproveRequest] = Encoder.instance { v =>
+    Json.obj(
+      "comment" -> Encoder[Option[String]].apply(v.comment)
+    ).dropNullValues
+  }
+}
+
+final case class EditorialApprovalCommentRequest(
+    text: String
+)
+
+object EditorialApprovalCommentRequest {
+  implicit lazy val decoder: Decoder[EditorialApprovalCommentRequest] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("text").as[String]
+    } yield EditorialApprovalCommentRequest(f0)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialApprovalCommentRequest] = Encoder.instance { v =>
+    Json.obj(
+      "text" -> Encoder[String].apply(v.text)
+    ).dropNullValues
+  }
+}
+
+final case class EditorialApprovalRejectRequest(
+    /** A comment kept as a message of the item. */
+    comment: Option[String]
+)
+
+object EditorialApprovalRejectRequest {
+  implicit lazy val decoder: Decoder[EditorialApprovalRejectRequest] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("comment").as[Option[String]]
+    } yield EditorialApprovalRejectRequest(f0)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialApprovalRejectRequest] = Encoder.instance { v =>
+    Json.obj(
+      "comment" -> Encoder[Option[String]].apply(v.comment)
+    ).dropNullValues
+  }
+}
+
+final case class EditorialCapabilities(
+    /** graphql.ini MutationsEnabled. */
+    mutationsEnabled: Boolean,
+    /** graphql.ini DraftEditing. */
+    draftEditing: Boolean,
+    /** content.ini [EditLockSettings] Enabled. */
+    editLocks: Boolean,
+    /** Bytes (graphql.ini MaxUploadSize). */
+    maxUploadSize: Long,
+    /** SiteLanguageList, by priority. */
+    languages: List[String]
+)
+
+object EditorialCapabilities {
+  implicit lazy val decoder: Decoder[EditorialCapabilities] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("mutationsEnabled").as[Boolean]
+      f1 <- c.downField("draftEditing").as[Boolean]
+      f2 <- c.downField("editLocks").as[Boolean]
+      f3 <- c.downField("maxUploadSize").as[Long]
+      f4 <- c.downField("languages").as[List[String]]
+    } yield EditorialCapabilities(f0, f1, f2, f3, f4)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialCapabilities] = Encoder.instance { v =>
+    Json.obj(
+      "mutationsEnabled" -> Encoder[Boolean].apply(v.mutationsEnabled),
+      "draftEditing" -> Encoder[Boolean].apply(v.draftEditing),
+      "editLocks" -> Encoder[Boolean].apply(v.editLocks),
+      "maxUploadSize" -> Encoder[Long].apply(v.maxUploadSize),
+      "languages" -> Encoder[List[String]].apply(v.languages)
+    )
+  }
+}
+
+final case class EditorialContentCreateRequest(
+    parentNodeId: Long,
+    classIdentifier: String,
+    fields: List[EditorialField],
+    language: Option[String],
+    remoteId: Option[String],
+    /** true: publish through content/publish. */
+    publish: Option[Boolean]
+)
+
+object EditorialContentCreateRequest {
+  implicit lazy val decoder: Decoder[EditorialContentCreateRequest] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("parentNodeId").as[Long]
+      f1 <- c.downField("classIdentifier").as[String]
+      f2 <- c.downField("fields").as[List[EditorialField]]
+      f3 <- c.downField("language").as[Option[String]]
+      f4 <- c.downField("remoteId").as[Option[String]]
+      f5 <- c.downField("publish").as[Option[Boolean]]
+    } yield EditorialContentCreateRequest(f0, f1, f2, f3, f4, f5)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialContentCreateRequest] = Encoder.instance { v =>
+    Json.obj(
+      "parentNodeId" -> Encoder[Long].apply(v.parentNodeId),
+      "classIdentifier" -> Encoder[String].apply(v.classIdentifier),
+      "fields" -> Encoder[List[EditorialField]].apply(v.fields),
+      "language" -> Encoder[Option[String]].apply(v.language),
+      "remoteId" -> Encoder[Option[String]].apply(v.remoteId),
+      "publish" -> Encoder[Option[Boolean]].apply(v.publish)
+    ).dropNullValues
+  }
+}
+
+/** What a change did (the GraphQL ContentPayload without content). */
+final case class EditorialContentResult(
+    /** PENDING: a workflow holds it; CANCELLED: nothing changed. */
+    status: EditorialContentResultStatus,
+    contentId: Option[Long],
+    /** The location changed or made. */
+    nodeId: Option[Long],
+    version: Option[Long]
+)
+
+object EditorialContentResult {
+  implicit lazy val decoder: Decoder[EditorialContentResult] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("status").as[EditorialContentResultStatus]
+      f1 <- c.downField("contentId").as[Option[Long]]
+      f2 <- c.downField("nodeId").as[Option[Long]]
+      f3 <- c.downField("version").as[Option[Long]]
+    } yield EditorialContentResult(f0, f1, f2, f3)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialContentResult] = Encoder.instance { v =>
+    Json.obj(
+      "status" -> Encoder[EditorialContentResultStatus].apply(v.status),
+      "contentId" -> Encoder[Option[Long]].apply(v.contentId),
+      "nodeId" -> Encoder[Option[Long]].apply(v.nodeId),
+      "version" -> Encoder[Option[Long]].apply(v.version)
+    )
+  }
+}
+
+/** PENDING: a workflow holds it; CANCELLED: nothing changed. */
+sealed abstract class EditorialContentResultStatus(val value: String) extends Product with Serializable {
+  override def toString: String = value
+}
+
+object EditorialContentResultStatus {
+  case object Published extends EditorialContentResultStatus("PUBLISHED")
+  case object Draft extends EditorialContentResultStatus("DRAFT")
+  case object Pending extends EditorialContentResultStatus("PENDING")
+  case object Cancelled extends EditorialContentResultStatus("CANCELLED")
+  case object Done extends EditorialContentResultStatus("DONE")
+  case object Trashed extends EditorialContentResultStatus("TRASHED")
+  case object Deleted extends EditorialContentResultStatus("DELETED")
+
+  /** A value this client does not know yet: a newer installation sends it. */
+  final case class Unknown(override val value: String) extends EditorialContentResultStatus(value)
+
+  /** The values this client knows. */
+  val values: List[EditorialContentResultStatus] = List(Published, Draft, Pending, Cancelled, Done, Trashed, Deleted)
+
+  def fromValue(value: String): EditorialContentResultStatus = values.find(_.value == value).getOrElse(Unknown(value))
+
+  implicit lazy val decoder: Decoder[EditorialContentResultStatus] = Decoder.decodeString.map(fromValue)
+  implicit lazy val encoder: Encoder[EditorialContentResultStatus] = Encoder.encodeString.contramap(_.value)
+}
+
+final case class EditorialDiff(
+    objectId: Long,
+    from: Long,
+    to: Long,
+    language: String,
+    /** How many fields differ. */
+    changed: Long,
+    fields: List[EditorialDiffField]
+)
+
+object EditorialDiff {
+  implicit lazy val decoder: Decoder[EditorialDiff] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("objectId").as[Long]
+      f1 <- c.downField("from").as[Long]
+      f2 <- c.downField("to").as[Long]
+      f3 <- c.downField("language").as[String]
+      f4 <- c.downField("changed").as[Long]
+      f5 <- c.downField("fields").as[List[EditorialDiffField]]
+    } yield EditorialDiff(f0, f1, f2, f3, f4, f5)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialDiff] = Encoder.instance { v =>
+    Json.obj(
+      "objectId" -> Encoder[Long].apply(v.objectId),
+      "from" -> Encoder[Long].apply(v.from),
+      "to" -> Encoder[Long].apply(v.to),
+      "language" -> Encoder[String].apply(v.language),
+      "changed" -> Encoder[Long].apply(v.changed),
+      "fields" -> Encoder[List[EditorialDiffField]].apply(v.fields)
+    )
+  }
+}
+
+final case class EditorialDiffField(
+    identifier: String,
+    datatype: String,
+    /** The field in the datatype's string form (null: not in that version). */
+    from: Option[String],
+    to: Option[String],
+    changed: Boolean
+)
+
+object EditorialDiffField {
+  implicit lazy val decoder: Decoder[EditorialDiffField] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("identifier").as[String]
+      f1 <- c.downField("datatype").as[String]
+      f2 <- c.downField("from").as[Option[String]]
+      f3 <- c.downField("to").as[Option[String]]
+      f4 <- c.downField("changed").as[Boolean]
+    } yield EditorialDiffField(f0, f1, f2, f3, f4)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialDiffField] = Encoder.instance { v =>
+    Json.obj(
+      "identifier" -> Encoder[String].apply(v.identifier),
+      "datatype" -> Encoder[String].apply(v.datatype),
+      "from" -> Encoder[Option[String]].apply(v.from),
+      "to" -> Encoder[Option[String]].apply(v.to),
+      "changed" -> Encoder[Boolean].apply(v.changed)
+    )
+  }
+}
+
+final case class EditorialDraftsCreateRequest(
+    fromVersion: Option[Long],
+    language: Option[String]
+)
+
+object EditorialDraftsCreateRequest {
+  implicit lazy val decoder: Decoder[EditorialDraftsCreateRequest] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("fromVersion").as[Option[Long]]
+      f1 <- c.downField("language").as[Option[String]]
+    } yield EditorialDraftsCreateRequest(f0, f1)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialDraftsCreateRequest] = Encoder.instance { v =>
+    Json.obj(
+      "fromVersion" -> Encoder[Option[Long]].apply(v.fromVersion),
+      "language" -> Encoder[Option[String]].apply(v.language)
+    ).dropNullValues
+  }
+}
+
+final case class EditorialEditing(
+    objectId: Long,
+    /** A draft changed within these minutes counts. */
+    minutes: Long,
+    items: List[EditorialEditingItem]
+)
+
+object EditorialEditing {
+  implicit lazy val decoder: Decoder[EditorialEditing] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("objectId").as[Long]
+      f1 <- c.downField("minutes").as[Long]
+      f2 <- c.downField("items").as[List[EditorialEditingItem]]
+    } yield EditorialEditing(f0, f1, f2)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialEditing] = Encoder.instance { v =>
+    Json.obj(
+      "objectId" -> Encoder[Long].apply(v.objectId),
+      "minutes" -> Encoder[Long].apply(v.minutes),
+      "items" -> Encoder[List[EditorialEditingItem]].apply(v.items)
+    )
+  }
+}
+
+final case class EditorialEditingItem(
+    version: Long,
+    language: String,
+    creatorId: Long,
+    mine: Boolean,
+    /** ISO 8601: the last change of the draft. */
+    modified: String
+)
+
+object EditorialEditingItem {
+  implicit lazy val decoder: Decoder[EditorialEditingItem] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("version").as[Long]
+      f1 <- c.downField("language").as[String]
+      f2 <- c.downField("creatorId").as[Long]
+      f3 <- c.downField("mine").as[Boolean]
+      f4 <- c.downField("modified").as[String]
+    } yield EditorialEditingItem(f0, f1, f2, f3, f4)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialEditingItem] = Encoder.instance { v =>
+    Json.obj(
+      "version" -> Encoder[Long].apply(v.version),
+      "language" -> Encoder[String].apply(v.language),
+      "creatorId" -> Encoder[Long].apply(v.creatorId),
+      "mine" -> Encoder[Boolean].apply(v.mine),
+      "modified" -> Encoder[String].apply(v.modified)
+    )
+  }
+}
+
+/** A field to write (the GraphQL FieldInput without upload). */
+final case class EditorialField(
+    /** The attribute identifier. */
+    identifier: String,
+    /** The value in the string format of the datatype. */
+    value: Option[String],
+    /** Rich text only: TEXT or HTML. */
+    format: Option[EditorialFieldFormat]
+)
+
+object EditorialField {
+  implicit lazy val decoder: Decoder[EditorialField] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("identifier").as[String]
+      f1 <- c.downField("value").as[Option[String]]
+      f2 <- c.downField("format").as[Option[EditorialFieldFormat]]
+    } yield EditorialField(f0, f1, f2)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialField] = Encoder.instance { v =>
+    Json.obj(
+      "identifier" -> Encoder[String].apply(v.identifier),
+      "value" -> Encoder[Option[String]].apply(v.value),
+      "format" -> Encoder[Option[EditorialFieldFormat]].apply(v.format)
+    )
+  }
+}
+
+/** Rich text only: TEXT or HTML. */
+sealed abstract class EditorialFieldFormat(val value: String) extends Product with Serializable {
+  override def toString: String = value
+}
+
+object EditorialFieldFormat {
+  case object Raw extends EditorialFieldFormat("RAW")
+  case object Text extends EditorialFieldFormat("TEXT")
+  case object Html extends EditorialFieldFormat("HTML")
+
+  /** A value this client does not know yet: a newer installation sends it. */
+  final case class Unknown(override val value: String) extends EditorialFieldFormat(value)
+
+  /** The values this client knows. */
+  val values: List[EditorialFieldFormat] = List(Raw, Text, Html)
+
+  def fromValue(value: String): EditorialFieldFormat = values.find(_.value == value).getOrElse(Unknown(value))
+
+  implicit lazy val decoder: Decoder[EditorialFieldFormat] = Decoder.decodeString.map(fromValue)
+  implicit lazy val encoder: Encoder[EditorialFieldFormat] = Encoder.encodeString.contramap(_.value)
+}
+
+final case class EditorialForm(
+    objectId: Long,
+    version: Long,
+    language: String,
+    /** The language's international name, as the form's language line shows it. */
+    languageName: String,
+    initialLanguage: String,
+    objectName: String,
+    classIdentifier: String,
+    className: String,
+    classDescription: String,
+    /** content.ini [ClassAttributeSettings]: the default category and the name of each category. */
+    categories: EditorialFormCategories,
+    /** content.ini [EditSettings] AdditionalTemplates: the templates the form includes before its fields. */
+    additionalTemplates: List[String],
+    /** The session's form token (ezxform_token), null without the form token extension. */
+    formToken: Option[String],
+    /** The session's LastAccessesURI: where the kernel goes after publish or discard. */
+    redirectAfter: String,
+    fields: List[EditorialFormField],
+    page: EditorialFormPage
+)
+
+object EditorialForm {
+  implicit lazy val decoder: Decoder[EditorialForm] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("objectId").as[Long]
+      f1 <- c.downField("version").as[Long]
+      f2 <- c.downField("language").as[String]
+      f3 <- c.downField("languageName").as[String]
+      f4 <- c.downField("initialLanguage").as[String]
+      f5 <- c.downField("objectName").as[String]
+      f6 <- c.downField("classIdentifier").as[String]
+      f7 <- c.downField("className").as[String]
+      f8 <- c.downField("classDescription").as[String]
+      f9 <- c.downField("categories").as[EditorialFormCategories]
+      f10 <- c.downField("additionalTemplates").as[List[String]]
+      f11 <- c.downField("formToken").as[Option[String]]
+      f12 <- c.downField("redirectAfter").as[String]
+      f13 <- c.downField("fields").as[List[EditorialFormField]]
+      f14 <- c.downField("page").as[EditorialFormPage]
+    } yield EditorialForm(f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialForm] = Encoder.instance { v =>
+    Json.obj(
+      "objectId" -> Encoder[Long].apply(v.objectId),
+      "version" -> Encoder[Long].apply(v.version),
+      "language" -> Encoder[String].apply(v.language),
+      "languageName" -> Encoder[String].apply(v.languageName),
+      "initialLanguage" -> Encoder[String].apply(v.initialLanguage),
+      "objectName" -> Encoder[String].apply(v.objectName),
+      "classIdentifier" -> Encoder[String].apply(v.classIdentifier),
+      "className" -> Encoder[String].apply(v.className),
+      "classDescription" -> Encoder[String].apply(v.classDescription),
+      "categories" -> Encoder[EditorialFormCategories].apply(v.categories),
+      "additionalTemplates" -> Encoder[List[String]].apply(v.additionalTemplates),
+      "formToken" -> Encoder[Option[String]].apply(v.formToken),
+      "redirectAfter" -> Encoder[String].apply(v.redirectAfter),
+      "fields" -> Encoder[List[EditorialFormField]].apply(v.fields),
+      "page" -> Encoder[EditorialFormPage].apply(v.page)
+    )
+  }
+}
+
+/** content.ini [ClassAttributeSettings]: the default category and the name of each category. */
+final case class EditorialFormCategories(
+    default: String,
+    names: List[EditorialFormCategoriesNamesItem]
+)
+
+object EditorialFormCategories {
+  implicit lazy val decoder: Decoder[EditorialFormCategories] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("default").as[String]
+      f1 <- c.downField("names").as[List[EditorialFormCategoriesNamesItem]]
+    } yield EditorialFormCategories(f0, f1)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialFormCategories] = Encoder.instance { v =>
+    Json.obj(
+      "default" -> Encoder[String].apply(v.default),
+      "names" -> Encoder[List[EditorialFormCategoriesNamesItem]].apply(v.names)
+    )
+  }
+}
+
+final case class EditorialFormCategoriesNamesItem(
+    identifier: String,
+    name: String
+)
+
+object EditorialFormCategoriesNamesItem {
+  implicit lazy val decoder: Decoder[EditorialFormCategoriesNamesItem] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("identifier").as[String]
+      f1 <- c.downField("name").as[String]
+    } yield EditorialFormCategoriesNamesItem(f0, f1)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialFormCategoriesNamesItem] = Encoder.instance { v =>
+    Json.obj(
+      "identifier" -> Encoder[String].apply(v.identifier),
+      "name" -> Encoder[String].apply(v.name)
+    )
+  }
+}
+
+final case class EditorialFormField(
+    id: Long,
+    classAttributeId: Long,
+    identifier: String,
+    /** The class attribute's name in the site's locale. */
+    name: String,
+    description: String,
+    datatype: String,
+    /** The class attribute's category (empty: the default one). */
+    category: String,
+    required: Boolean,
+    informationCollector: Boolean,
+    canTranslate: Boolean,
+    /** The datatype's edit template has several inputs (a fieldset with a legend). */
+    groupedInput: Boolean,
+    /** graphql.ini hides the field: no value is answered, and a client leaves the form to the PHP design. */
+    hidden: Boolean,
+    dataText: Option[String],
+    dataInt: Option[Long],
+    dataFloat: Option[Double],
+    /** ezuser: the login, the e-mail and whether the login is stored; never a password. */
+    account: Option[EditorialFormFieldAccount],
+    /** The class attribute's settings: dataInt1-4, dataFloat1-4, dataText1-5 (eztext: dataInt1 rows;
+      * ezimage: dataInt1 the largest file in MB).
+      */
+    settings: EditorialFormFieldSettings,
+    /** What the datatype's edit template reads beyond the stored columns (expApiFormFieldState); null: the
+      * datatype answers none.
+      */
+    state: Option[io.circe.JsonObject]
+)
+
+object EditorialFormField {
+  implicit lazy val decoder: Decoder[EditorialFormField] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("id").as[Long]
+      f1 <- c.downField("classAttributeId").as[Long]
+      f2 <- c.downField("identifier").as[String]
+      f3 <- c.downField("name").as[String]
+      f4 <- c.downField("description").as[String]
+      f5 <- c.downField("datatype").as[String]
+      f6 <- c.downField("category").as[String]
+      f7 <- c.downField("required").as[Boolean]
+      f8 <- c.downField("informationCollector").as[Boolean]
+      f9 <- c.downField("canTranslate").as[Boolean]
+      f10 <- c.downField("groupedInput").as[Boolean]
+      f11 <- c.downField("hidden").as[Boolean]
+      f12 <- c.downField("dataText").as[Option[String]]
+      f13 <- c.downField("dataInt").as[Option[Long]]
+      f14 <- c.downField("dataFloat").as[Option[Double]]
+      f15 <- c.downField("account").as[Option[EditorialFormFieldAccount]]
+      f16 <- c.downField("settings").as[EditorialFormFieldSettings]
+      f17 <- c.downField("state").as[Option[io.circe.JsonObject]]
+    } yield EditorialFormField(f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialFormField] = Encoder.instance { v =>
+    Json.obj(
+      "id" -> Encoder[Long].apply(v.id),
+      "classAttributeId" -> Encoder[Long].apply(v.classAttributeId),
+      "identifier" -> Encoder[String].apply(v.identifier),
+      "name" -> Encoder[String].apply(v.name),
+      "description" -> Encoder[String].apply(v.description),
+      "datatype" -> Encoder[String].apply(v.datatype),
+      "category" -> Encoder[String].apply(v.category),
+      "required" -> Encoder[Boolean].apply(v.required),
+      "informationCollector" -> Encoder[Boolean].apply(v.informationCollector),
+      "canTranslate" -> Encoder[Boolean].apply(v.canTranslate),
+      "groupedInput" -> Encoder[Boolean].apply(v.groupedInput),
+      "hidden" -> Encoder[Boolean].apply(v.hidden),
+      "dataText" -> Encoder[Option[String]].apply(v.dataText),
+      "dataInt" -> Encoder[Option[Long]].apply(v.dataInt),
+      "dataFloat" -> Encoder[Option[Double]].apply(v.dataFloat),
+      "account" -> Encoder[Option[EditorialFormFieldAccount]].apply(v.account),
+      "settings" -> Encoder[EditorialFormFieldSettings].apply(v.settings),
+      "state" -> Encoder[Option[io.circe.JsonObject]].apply(v.state)
+    )
+  }
+}
+
+/** ezuser: the login, the e-mail and whether the login is stored; never a password. */
+final case class EditorialFormFieldAccount(
+    login: Option[String],
+    email: Option[String],
+    hasStoredLogin: Option[Boolean]
+)
+
+object EditorialFormFieldAccount {
+  implicit lazy val decoder: Decoder[EditorialFormFieldAccount] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("login").as[Option[String]]
+      f1 <- c.downField("email").as[Option[String]]
+      f2 <- c.downField("hasStoredLogin").as[Option[Boolean]]
+    } yield EditorialFormFieldAccount(f0, f1, f2)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialFormFieldAccount] = Encoder.instance { v =>
+    Json.obj(
+      "login" -> Encoder[Option[String]].apply(v.login),
+      "email" -> Encoder[Option[String]].apply(v.email),
+      "hasStoredLogin" -> Encoder[Option[Boolean]].apply(v.hasStoredLogin)
+    )
+  }
+}
+
+/** The class attribute's settings: dataInt1-4, dataFloat1-4, dataText1-5 (eztext: dataInt1 rows;
+  * ezimage: dataInt1 the largest file in MB).
+  */
+final case class EditorialFormFieldSettings(
+    dataInt1: Option[Long],
+    dataInt2: Option[Long],
+    dataInt3: Option[Long],
+    dataInt4: Option[Long],
+    dataFloat1: Option[Double],
+    dataFloat2: Option[Double],
+    dataFloat3: Option[Double],
+    dataFloat4: Option[Double],
+    dataText1: Option[String],
+    dataText2: Option[String],
+    dataText3: Option[String],
+    dataText4: Option[String],
+    dataText5: Option[String]
+)
+
+object EditorialFormFieldSettings {
+  implicit lazy val decoder: Decoder[EditorialFormFieldSettings] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("dataInt1").as[Option[Long]]
+      f1 <- c.downField("dataInt2").as[Option[Long]]
+      f2 <- c.downField("dataInt3").as[Option[Long]]
+      f3 <- c.downField("dataInt4").as[Option[Long]]
+      f4 <- c.downField("dataFloat1").as[Option[Double]]
+      f5 <- c.downField("dataFloat2").as[Option[Double]]
+      f6 <- c.downField("dataFloat3").as[Option[Double]]
+      f7 <- c.downField("dataFloat4").as[Option[Double]]
+      f8 <- c.downField("dataText1").as[Option[String]]
+      f9 <- c.downField("dataText2").as[Option[String]]
+      f10 <- c.downField("dataText3").as[Option[String]]
+      f11 <- c.downField("dataText4").as[Option[String]]
+      f12 <- c.downField("dataText5").as[Option[String]]
+    } yield EditorialFormFieldSettings(f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialFormFieldSettings] = Encoder.instance { v =>
+    Json.obj(
+      "dataInt1" -> Encoder[Option[Long]].apply(v.dataInt1),
+      "dataInt2" -> Encoder[Option[Long]].apply(v.dataInt2),
+      "dataInt3" -> Encoder[Option[Long]].apply(v.dataInt3),
+      "dataInt4" -> Encoder[Option[Long]].apply(v.dataInt4),
+      "dataFloat1" -> Encoder[Option[Double]].apply(v.dataFloat1),
+      "dataFloat2" -> Encoder[Option[Double]].apply(v.dataFloat2),
+      "dataFloat3" -> Encoder[Option[Double]].apply(v.dataFloat3),
+      "dataFloat4" -> Encoder[Option[Double]].apply(v.dataFloat4),
+      "dataText1" -> Encoder[Option[String]].apply(v.dataText1),
+      "dataText2" -> Encoder[Option[String]].apply(v.dataText2),
+      "dataText3" -> Encoder[Option[String]].apply(v.dataText3),
+      "dataText4" -> Encoder[Option[String]].apply(v.dataText4),
+      "dataText5" -> Encoder[Option[String]].apply(v.dataText5)
+    )
+  }
+}
+
+/** What the edit page adds around the fields in the siteaccess's design: the AdditionalTemplates
+  * rendered for the draft, and the stylesheets and scripts they asked for (ezcss_require,
+  * ezscript_require), packed as ezjscore packs them.
+  */
+final case class EditorialFormPage(
+    /** Another user holds the edit lock (content.ini [EditLockSettings]): the page shows the lock instead
+      * of the form, so a client leaves it to the PHP design.
+      */
+    locked: Boolean,
+    blocks: List[EditorialFormPageBlocksItem],
+    /** The design stylesheets the blocks require, in order. */
+    stylesheetFiles: List[String],
+    /** The design scripts the blocks require, in order. */
+    scriptFiles: List[String],
+    /** stylesheetFiles packed: the addresses to link. */
+    stylesheets: List[String],
+    /** scriptFiles packed: the addresses to load. */
+    scripts: List[String]
+)
+
+object EditorialFormPage {
+  implicit lazy val decoder: Decoder[EditorialFormPage] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("locked").as[Boolean]
+      f1 <- c.downField("blocks").as[List[EditorialFormPageBlocksItem]]
+      f2 <- c.downField("stylesheetFiles").as[List[String]]
+      f3 <- c.downField("scriptFiles").as[List[String]]
+      f4 <- c.downField("stylesheets").as[List[String]]
+      f5 <- c.downField("scripts").as[List[String]]
+    } yield EditorialFormPage(f0, f1, f2, f3, f4, f5)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialFormPage] = Encoder.instance { v =>
+    Json.obj(
+      "locked" -> Encoder[Boolean].apply(v.locked),
+      "blocks" -> Encoder[List[EditorialFormPageBlocksItem]].apply(v.blocks),
+      "stylesheetFiles" -> Encoder[List[String]].apply(v.stylesheetFiles),
+      "scriptFiles" -> Encoder[List[String]].apply(v.scriptFiles),
+      "stylesheets" -> Encoder[List[String]].apply(v.stylesheets),
+      "scripts" -> Encoder[List[String]].apply(v.scripts)
+    )
+  }
+}
+
+final case class EditorialFormPageBlocksItem(
+    template: String,
+    /** The template's output for this draft, as the form includes it. */
+    html: String
+)
+
+object EditorialFormPageBlocksItem {
+  implicit lazy val decoder: Decoder[EditorialFormPageBlocksItem] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("template").as[String]
+      f1 <- c.downField("html").as[String]
+    } yield EditorialFormPageBlocksItem(f0, f1)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialFormPageBlocksItem] = Encoder.instance { v =>
+    Json.obj(
+      "template" -> Encoder[String].apply(v.template),
+      "html" -> Encoder[String].apply(v.html)
+    )
+  }
+}
+
+final case class EditorialInbox(
+    items: List[EditorialInboxItem],
+    total: Long,
+    offset: Long,
+    limit: Long,
+    waiting: Long,
+    waitingForMe: Long,
+    unreadItems: Long
+)
+
+object EditorialInbox {
+  implicit lazy val decoder: Decoder[EditorialInbox] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("items").as[List[EditorialInboxItem]]
+      f1 <- c.downField("total").as[Long]
+      f2 <- c.downField("offset").as[Long]
+      f3 <- c.downField("limit").as[Long]
+      f4 <- c.downField("waiting").as[Long]
+      f5 <- c.downField("waitingForMe").as[Long]
+      f6 <- c.downField("unreadItems").as[Long]
+    } yield EditorialInbox(f0, f1, f2, f3, f4, f5, f6)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialInbox] = Encoder.instance { v =>
+    Json.obj(
+      "items" -> Encoder[List[EditorialInboxItem]].apply(v.items),
+      "total" -> Encoder[Long].apply(v.total),
+      "offset" -> Encoder[Long].apply(v.offset),
+      "limit" -> Encoder[Long].apply(v.limit),
+      "waiting" -> Encoder[Long].apply(v.waiting),
+      "waitingForMe" -> Encoder[Long].apply(v.waitingForMe),
+      "unreadItems" -> Encoder[Long].apply(v.unreadItems)
+    )
+  }
+}
+
+final case class EditorialInboxItem(
+    id: Long,
+    `type`: String,
+    typeName: String,
+    state: EditorialInboxItemState,
+    title: String,
+    objectId: Long,
+    version: Long,
+    authorId: Long,
+    isCreator: Boolean,
+    isApprover: Boolean,
+    unread: Boolean,
+    unreadMessages: Long,
+    messageCount: Long,
+    groupId: Long,
+    /** ISO 8601. */
+    created: String,
+    /** ISO 8601. */
+    modified: String
+)
+
+object EditorialInboxItem {
+  implicit lazy val decoder: Decoder[EditorialInboxItem] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("id").as[Long]
+      f1 <- c.downField("type").as[String]
+      f2 <- c.downField("typeName").as[String]
+      f3 <- c.downField("state").as[EditorialInboxItemState]
+      f4 <- c.downField("title").as[String]
+      f5 <- c.downField("objectId").as[Long]
+      f6 <- c.downField("version").as[Long]
+      f7 <- c.downField("authorId").as[Long]
+      f8 <- c.downField("isCreator").as[Boolean]
+      f9 <- c.downField("isApprover").as[Boolean]
+      f10 <- c.downField("unread").as[Boolean]
+      f11 <- c.downField("unreadMessages").as[Long]
+      f12 <- c.downField("messageCount").as[Long]
+      f13 <- c.downField("groupId").as[Long]
+      f14 <- c.downField("created").as[String]
+      f15 <- c.downField("modified").as[String]
+    } yield EditorialInboxItem(f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialInboxItem] = Encoder.instance { v =>
+    Json.obj(
+      "id" -> Encoder[Long].apply(v.id),
+      "type" -> Encoder[String].apply(v.`type`),
+      "typeName" -> Encoder[String].apply(v.typeName),
+      "state" -> Encoder[EditorialInboxItemState].apply(v.state),
+      "title" -> Encoder[String].apply(v.title),
+      "objectId" -> Encoder[Long].apply(v.objectId),
+      "version" -> Encoder[Long].apply(v.version),
+      "authorId" -> Encoder[Long].apply(v.authorId),
+      "isCreator" -> Encoder[Boolean].apply(v.isCreator),
+      "isApprover" -> Encoder[Boolean].apply(v.isApprover),
+      "unread" -> Encoder[Boolean].apply(v.unread),
+      "unreadMessages" -> Encoder[Long].apply(v.unreadMessages),
+      "messageCount" -> Encoder[Long].apply(v.messageCount),
+      "groupId" -> Encoder[Long].apply(v.groupId),
+      "created" -> Encoder[String].apply(v.created),
+      "modified" -> Encoder[String].apply(v.modified)
+    )
+  }
+}
+
+sealed abstract class EditorialInboxItemState(val value: String) extends Product with Serializable {
+  override def toString: String = value
+}
+
+object EditorialInboxItemState {
+  case object Waiting extends EditorialInboxItemState("waiting")
+  case object Approved extends EditorialInboxItemState("approved")
+  case object Denied extends EditorialInboxItemState("denied")
+  case object Open extends EditorialInboxItemState("open")
+  case object Closed extends EditorialInboxItemState("closed")
+
+  /** A value this client does not know yet: a newer installation sends it. */
+  final case class Unknown(override val value: String) extends EditorialInboxItemState(value)
+
+  /** The values this client knows. */
+  val values: List[EditorialInboxItemState] = List(Waiting, Approved, Denied, Open, Closed)
+
+  def fromValue(value: String): EditorialInboxItemState = values.find(_.value == value).getOrElse(Unknown(value))
+
+  implicit lazy val decoder: Decoder[EditorialInboxItemState] = Decoder.decodeString.map(fromValue)
+  implicit lazy val encoder: Encoder[EditorialInboxItemState] = Encoder.encodeString.contramap(_.value)
+}
+
+final case class EditorialLocationAddRequest(
+    parentNodeId: Long
+)
+
+object EditorialLocationAddRequest {
+  implicit lazy val decoder: Decoder[EditorialLocationAddRequest] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("parentNodeId").as[Long]
+    } yield EditorialLocationAddRequest(f0)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialLocationAddRequest] = Encoder.instance { v =>
+    Json.obj(
+      "parentNodeId" -> Encoder[Long].apply(v.parentNodeId)
+    ).dropNullValues
+  }
+}
+
+final case class EditorialLocationMoveRequest(
+    newParentNodeId: Long
+)
+
+object EditorialLocationMoveRequest {
+  implicit lazy val decoder: Decoder[EditorialLocationMoveRequest] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("newParentNodeId").as[Long]
+    } yield EditorialLocationMoveRequest(f0)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialLocationMoveRequest] = Encoder.instance { v =>
+    Json.obj(
+      "newParentNodeId" -> Encoder[Long].apply(v.newParentNodeId)
+    ).dropNullValues
+  }
+}
+
+final case class EditorialLocationRemoveRequest(
+    moveToTrash: Option[Boolean]
+)
+
+object EditorialLocationRemoveRequest {
+  implicit lazy val decoder: Decoder[EditorialLocationRemoveRequest] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("moveToTrash").as[Option[Boolean]]
+    } yield EditorialLocationRemoveRequest(f0)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialLocationRemoveRequest] = Encoder.instance { v =>
+    Json.obj(
+      "moveToTrash" -> Encoder[Option[Boolean]].apply(v.moveToTrash)
+    ).dropNullValues
+  }
+}
+
+final case class EditorialLock(
+    objectId: Long,
+    language: String,
+    /** Somebody holds the object in the language now. */
+    held: Boolean,
+    /** The holder. */
+    userId: Option[Long],
+    userName: Option[String],
+    /** ISO 8601. */
+    acquired: Option[String],
+    /** ISO 8601: the lock ends then unless it is extended. */
+    expires: Option[String],
+    mine: Boolean
+)
+
+object EditorialLock {
+  implicit lazy val decoder: Decoder[EditorialLock] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("objectId").as[Long]
+      f1 <- c.downField("language").as[String]
+      f2 <- c.downField("held").as[Boolean]
+      f3 <- c.downField("userId").as[Option[Long]]
+      f4 <- c.downField("userName").as[Option[String]]
+      f5 <- c.downField("acquired").as[Option[String]]
+      f6 <- c.downField("expires").as[Option[String]]
+      f7 <- c.downField("mine").as[Boolean]
+    } yield EditorialLock(f0, f1, f2, f3, f4, f5, f6, f7)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialLock] = Encoder.instance { v =>
+    Json.obj(
+      "objectId" -> Encoder[Long].apply(v.objectId),
+      "language" -> Encoder[String].apply(v.language),
+      "held" -> Encoder[Boolean].apply(v.held),
+      "userId" -> Encoder[Option[Long]].apply(v.userId),
+      "userName" -> Encoder[Option[String]].apply(v.userName),
+      "acquired" -> Encoder[Option[String]].apply(v.acquired),
+      "expires" -> Encoder[Option[String]].apply(v.expires),
+      "mine" -> Encoder[Boolean].apply(v.mine)
+    )
+  }
+}
+
+final case class EditorialLockAcquireRequest(
+    /** Default: the object's main language. */
+    language: Option[String]
+)
+
+object EditorialLockAcquireRequest {
+  implicit lazy val decoder: Decoder[EditorialLockAcquireRequest] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("language").as[Option[String]]
+    } yield EditorialLockAcquireRequest(f0)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialLockAcquireRequest] = Encoder.instance { v =>
+    Json.obj(
+      "language" -> Encoder[Option[String]].apply(v.language)
+    ).dropNullValues
+  }
+}
+
+final case class EditorialLockForceReleaseRequest(
+    /** Default: the object's main language. */
+    language: Option[String]
+)
+
+object EditorialLockForceReleaseRequest {
+  implicit lazy val decoder: Decoder[EditorialLockForceReleaseRequest] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("language").as[Option[String]]
+    } yield EditorialLockForceReleaseRequest(f0)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialLockForceReleaseRequest] = Encoder.instance { v =>
+    Json.obj(
+      "language" -> Encoder[Option[String]].apply(v.language)
+    ).dropNullValues
+  }
+}
+
+final case class EditorialLockReleaseRequest(
+    /** Default: the object's main language. */
+    language: Option[String]
+)
+
+object EditorialLockReleaseRequest {
+  implicit lazy val decoder: Decoder[EditorialLockReleaseRequest] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("language").as[Option[String]]
+    } yield EditorialLockReleaseRequest(f0)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialLockReleaseRequest] = Encoder.instance { v =>
+    Json.obj(
+      "language" -> Encoder[Option[String]].apply(v.language)
+    ).dropNullValues
+  }
+}
+
+final case class EditorialMyDraft(
+    objectId: Long,
+    version: Long,
+    status: EditorialMyDraftStatus,
+    creatorId: Long,
+    mine: Boolean,
+    /** ISO 8601. */
+    created: String,
+    /** ISO 8601. */
+    modified: String,
+    initialLanguage: String,
+    languages: List[String],
+    language: String,
+    name: String,
+    classIdentifier: String
+)
+
+object EditorialMyDraft {
+  implicit lazy val decoder: Decoder[EditorialMyDraft] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("objectId").as[Long]
+      f1 <- c.downField("version").as[Long]
+      f2 <- c.downField("status").as[EditorialMyDraftStatus]
+      f3 <- c.downField("creatorId").as[Long]
+      f4 <- c.downField("mine").as[Boolean]
+      f5 <- c.downField("created").as[String]
+      f6 <- c.downField("modified").as[String]
+      f7 <- c.downField("initialLanguage").as[String]
+      f8 <- c.downField("languages").as[List[String]]
+      f9 <- c.downField("language").as[String]
+      f10 <- c.downField("name").as[String]
+      f11 <- c.downField("classIdentifier").as[String]
+    } yield EditorialMyDraft(f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialMyDraft] = Encoder.instance { v =>
+    Json.obj(
+      "objectId" -> Encoder[Long].apply(v.objectId),
+      "version" -> Encoder[Long].apply(v.version),
+      "status" -> Encoder[EditorialMyDraftStatus].apply(v.status),
+      "creatorId" -> Encoder[Long].apply(v.creatorId),
+      "mine" -> Encoder[Boolean].apply(v.mine),
+      "created" -> Encoder[String].apply(v.created),
+      "modified" -> Encoder[String].apply(v.modified),
+      "initialLanguage" -> Encoder[String].apply(v.initialLanguage),
+      "languages" -> Encoder[List[String]].apply(v.languages),
+      "language" -> Encoder[String].apply(v.language),
+      "name" -> Encoder[String].apply(v.name),
+      "classIdentifier" -> Encoder[String].apply(v.classIdentifier)
+    )
+  }
+}
+
+final case class EditorialMyDraftPage(
+    items: List[EditorialMyDraft],
+    total: Long,
+    offset: Long,
+    limit: Long
+)
+
+object EditorialMyDraftPage {
+  implicit lazy val decoder: Decoder[EditorialMyDraftPage] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("items").as[List[EditorialMyDraft]]
+      f1 <- c.downField("total").as[Long]
+      f2 <- c.downField("offset").as[Long]
+      f3 <- c.downField("limit").as[Long]
+    } yield EditorialMyDraftPage(f0, f1, f2, f3)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialMyDraftPage] = Encoder.instance { v =>
+    Json.obj(
+      "items" -> Encoder[List[EditorialMyDraft]].apply(v.items),
+      "total" -> Encoder[Long].apply(v.total),
+      "offset" -> Encoder[Long].apply(v.offset),
+      "limit" -> Encoder[Long].apply(v.limit)
+    )
+  }
+}
+
+sealed abstract class EditorialMyDraftStatus(val value: String) extends Product with Serializable {
+  override def toString: String = value
+}
+
+object EditorialMyDraftStatus {
+  case object Draft extends EditorialMyDraftStatus("draft")
+  case object Published extends EditorialMyDraftStatus("published")
+  case object Pending extends EditorialMyDraftStatus("pending")
+  case object Archived extends EditorialMyDraftStatus("archived")
+  case object Rejected extends EditorialMyDraftStatus("rejected")
+  case object InternalDraft extends EditorialMyDraftStatus("internal_draft")
+
+  /** A value this client does not know yet: a newer installation sends it. */
+  final case class Unknown(override val value: String) extends EditorialMyDraftStatus(value)
+
+  /** The values this client knows. */
+  val values: List[EditorialMyDraftStatus] = List(Draft, Published, Pending, Archived, Rejected, InternalDraft)
+
+  def fromValue(value: String): EditorialMyDraftStatus = values.find(_.value == value).getOrElse(Unknown(value))
+
+  implicit lazy val decoder: Decoder[EditorialMyDraftStatus] = Decoder.decodeString.map(fromValue)
+  implicit lazy val encoder: Encoder[EditorialMyDraftStatus] = Encoder.encodeString.contramap(_.value)
+}
+
+final case class EditorialPreviewToken(
+    token: String,
+    /** ISO 8601. */
+    expires: String,
+    contentId: Long,
+    version: Long,
+    language: String
+)
+
+object EditorialPreviewToken {
+  implicit lazy val decoder: Decoder[EditorialPreviewToken] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("token").as[String]
+      f1 <- c.downField("expires").as[String]
+      f2 <- c.downField("contentId").as[Long]
+      f3 <- c.downField("version").as[Long]
+      f4 <- c.downField("language").as[String]
+    } yield EditorialPreviewToken(f0, f1, f2, f3, f4)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialPreviewToken] = Encoder.instance { v =>
+    Json.obj(
+      "token" -> Encoder[String].apply(v.token),
+      "expires" -> Encoder[String].apply(v.expires),
+      "contentId" -> Encoder[Long].apply(v.contentId),
+      "version" -> Encoder[Long].apply(v.version),
+      "language" -> Encoder[String].apply(v.language)
+    )
+  }
+}
+
+final case class EditorialPreviewTokenRequest(
+    language: Option[String],
+    /** Seconds (at most MaxPreviewTokenTtl). */
+    ttl: Option[Long]
+)
+
+object EditorialPreviewTokenRequest {
+  implicit lazy val decoder: Decoder[EditorialPreviewTokenRequest] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("language").as[Option[String]]
+      f1 <- c.downField("ttl").as[Option[Long]]
+    } yield EditorialPreviewTokenRequest(f0, f1)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialPreviewTokenRequest] = Encoder.instance { v =>
+    Json.obj(
+      "language" -> Encoder[Option[String]].apply(v.language),
+      "ttl" -> Encoder[Option[Long]].apply(v.ttl)
+    ).dropNullValues
+  }
+}
+
+final case class EditorialSchedule(
+    objectId: Long,
+    /** Publish at: the date of the newest draft, which a wait-until-date event waits for. */
+    publish: EditorialSchedulePublish,
+    /** Take down at: the date of the published version, which the hide cronjob reads. */
+    takeDown: EditorialScheduleTakeDown
+)
+
+object EditorialSchedule {
+  implicit lazy val decoder: Decoder[EditorialSchedule] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("objectId").as[Long]
+      f1 <- c.downField("publish").as[EditorialSchedulePublish]
+      f2 <- c.downField("takeDown").as[EditorialScheduleTakeDown]
+    } yield EditorialSchedule(f0, f1, f2)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialSchedule] = Encoder.instance { v =>
+    Json.obj(
+      "objectId" -> Encoder[Long].apply(v.objectId),
+      "publish" -> Encoder[EditorialSchedulePublish].apply(v.publish),
+      "takeDown" -> Encoder[EditorialScheduleTakeDown].apply(v.takeDown)
+    )
+  }
+}
+
+/** Publish at: the date of the newest draft, which a wait-until-date event waits for. */
+final case class EditorialSchedulePublish(
+    available: Boolean,
+    field: Option[String],
+    /** date or datetime. */
+    precision: Option[String],
+    /** Why not: no_wait_event, no_hide_setting. */
+    why: Option[String],
+    /** The date the field carries (ISO 8601). */
+    at: Option[String]
+)
+
+object EditorialSchedulePublish {
+  implicit lazy val decoder: Decoder[EditorialSchedulePublish] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("available").as[Boolean]
+      f1 <- c.downField("field").as[Option[String]]
+      f2 <- c.downField("precision").as[Option[String]]
+      f3 <- c.downField("why").as[Option[String]]
+      f4 <- c.downField("at").as[Option[String]]
+    } yield EditorialSchedulePublish(f0, f1, f2, f3, f4)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialSchedulePublish] = Encoder.instance { v =>
+    Json.obj(
+      "available" -> Encoder[Boolean].apply(v.available),
+      "field" -> Encoder[Option[String]].apply(v.field),
+      "precision" -> Encoder[Option[String]].apply(v.precision),
+      "why" -> Encoder[Option[String]].apply(v.why),
+      "at" -> Encoder[Option[String]].apply(v.at)
+    )
+  }
+}
+
+final case class EditorialScheduleResult(
+    objectId: Long,
+    version: Long,
+    /** The publish date the draft carries now (ISO 8601). */
+    publishAt: Option[String],
+    /** The take-down date the draft carries now. */
+    takeDownAt: Option[String],
+    /** Publishing waits for the publish date. */
+    deferred: Boolean,
+    /** draft: not published (publish false); pending: waiting for the date or an approval. */
+    status: EditorialScheduleResultStatus
+)
+
+object EditorialScheduleResult {
+  implicit lazy val decoder: Decoder[EditorialScheduleResult] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("objectId").as[Long]
+      f1 <- c.downField("version").as[Long]
+      f2 <- c.downField("publishAt").as[Option[String]]
+      f3 <- c.downField("takeDownAt").as[Option[String]]
+      f4 <- c.downField("deferred").as[Boolean]
+      f5 <- c.downField("status").as[EditorialScheduleResultStatus]
+    } yield EditorialScheduleResult(f0, f1, f2, f3, f4, f5)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialScheduleResult] = Encoder.instance { v =>
+    Json.obj(
+      "objectId" -> Encoder[Long].apply(v.objectId),
+      "version" -> Encoder[Long].apply(v.version),
+      "publishAt" -> Encoder[Option[String]].apply(v.publishAt),
+      "takeDownAt" -> Encoder[Option[String]].apply(v.takeDownAt),
+      "deferred" -> Encoder[Boolean].apply(v.deferred),
+      "status" -> Encoder[EditorialScheduleResultStatus].apply(v.status)
+    )
+  }
+}
+
+/** draft: not published (publish false); pending: waiting for the date or an approval. */
+sealed abstract class EditorialScheduleResultStatus(val value: String) extends Product with Serializable {
+  override def toString: String = value
+}
+
+object EditorialScheduleResultStatus {
+  case object Draft extends EditorialScheduleResultStatus("draft")
+  case object Published extends EditorialScheduleResultStatus("published")
+  case object Pending extends EditorialScheduleResultStatus("pending")
+  case object Cancelled extends EditorialScheduleResultStatus("cancelled")
+
+  /** A value this client does not know yet: a newer installation sends it. */
+  final case class Unknown(override val value: String) extends EditorialScheduleResultStatus(value)
+
+  /** The values this client knows. */
+  val values: List[EditorialScheduleResultStatus] = List(Draft, Published, Pending, Cancelled)
+
+  def fromValue(value: String): EditorialScheduleResultStatus = values.find(_.value == value).getOrElse(Unknown(value))
+
+  implicit lazy val decoder: Decoder[EditorialScheduleResultStatus] = Decoder.decodeString.map(fromValue)
+  implicit lazy val encoder: Encoder[EditorialScheduleResultStatus] = Encoder.encodeString.contramap(_.value)
+}
+
+final case class EditorialScheduleSetRequest(
+    /** ISO 8601; null or missing: now (a future date the draft carries is set to now). */
+    publishAt: Option[java.time.OffsetDateTime],
+    /** ISO 8601; missing: left as it is; null: cleared. */
+    takeDownAt: Option[java.time.OffsetDateTime],
+    /** Publish the draft through content/publish: it waits for a future publish date. */
+    publish: Option[Boolean]
+)
+
+object EditorialScheduleSetRequest {
+  implicit lazy val decoder: Decoder[EditorialScheduleSetRequest] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("publishAt").as[Option[java.time.OffsetDateTime]]
+      f1 <- c.downField("takeDownAt").as[Option[java.time.OffsetDateTime]]
+      f2 <- c.downField("publish").as[Option[Boolean]]
+    } yield EditorialScheduleSetRequest(f0, f1, f2)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialScheduleSetRequest] = Encoder.instance { v =>
+    Json.obj(
+      "publishAt" -> Encoder[Option[java.time.OffsetDateTime]].apply(v.publishAt),
+      "takeDownAt" -> Encoder[Option[java.time.OffsetDateTime]].apply(v.takeDownAt),
+      "publish" -> Encoder[Option[Boolean]].apply(v.publish)
+    ).dropNullValues
+  }
+}
+
+/** Take down at: the date of the published version, which the hide cronjob reads. */
+final case class EditorialScheduleTakeDown(
+    available: Boolean,
+    field: Option[String],
+    /** date or datetime. */
+    precision: Option[String],
+    /** Why not: no_wait_event, no_hide_setting. */
+    why: Option[String],
+    /** The date the field carries (ISO 8601). */
+    at: Option[String]
+)
+
+object EditorialScheduleTakeDown {
+  implicit lazy val decoder: Decoder[EditorialScheduleTakeDown] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("available").as[Boolean]
+      f1 <- c.downField("field").as[Option[String]]
+      f2 <- c.downField("precision").as[Option[String]]
+      f3 <- c.downField("why").as[Option[String]]
+      f4 <- c.downField("at").as[Option[String]]
+    } yield EditorialScheduleTakeDown(f0, f1, f2, f3, f4)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialScheduleTakeDown] = Encoder.instance { v =>
+    Json.obj(
+      "available" -> Encoder[Boolean].apply(v.available),
+      "field" -> Encoder[Option[String]].apply(v.field),
+      "precision" -> Encoder[Option[String]].apply(v.precision),
+      "why" -> Encoder[Option[String]].apply(v.why),
+      "at" -> Encoder[Option[String]].apply(v.at)
+    )
+  }
+}
+
+final case class EditorialTranslationAddRequest(
+    fields: Option[List[EditorialField]],
+    publish: Option[Boolean]
+)
+
+object EditorialTranslationAddRequest {
+  implicit lazy val decoder: Decoder[EditorialTranslationAddRequest] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("fields").as[Option[List[EditorialField]]]
+      f1 <- c.downField("publish").as[Option[Boolean]]
+    } yield EditorialTranslationAddRequest(f0, f1)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialTranslationAddRequest] = Encoder.instance { v =>
+    Json.obj(
+      "fields" -> Encoder[Option[List[EditorialField]]].apply(v.fields),
+      "publish" -> Encoder[Option[Boolean]].apply(v.publish)
+    ).dropNullValues
+  }
+}
+
+final case class EditorialVersion(
+    objectId: Long,
+    version: Long,
+    status: EditorialVersionStatus,
+    creatorId: Long,
+    mine: Boolean,
+    /** ISO 8601. */
+    created: String,
+    /** ISO 8601. */
+    modified: String,
+    initialLanguage: String,
+    languages: List[String]
+)
+
+object EditorialVersion {
+  implicit lazy val decoder: Decoder[EditorialVersion] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("objectId").as[Long]
+      f1 <- c.downField("version").as[Long]
+      f2 <- c.downField("status").as[EditorialVersionStatus]
+      f3 <- c.downField("creatorId").as[Long]
+      f4 <- c.downField("mine").as[Boolean]
+      f5 <- c.downField("created").as[String]
+      f6 <- c.downField("modified").as[String]
+      f7 <- c.downField("initialLanguage").as[String]
+      f8 <- c.downField("languages").as[List[String]]
+    } yield EditorialVersion(f0, f1, f2, f3, f4, f5, f6, f7, f8)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialVersion] = Encoder.instance { v =>
+    Json.obj(
+      "objectId" -> Encoder[Long].apply(v.objectId),
+      "version" -> Encoder[Long].apply(v.version),
+      "status" -> Encoder[EditorialVersionStatus].apply(v.status),
+      "creatorId" -> Encoder[Long].apply(v.creatorId),
+      "mine" -> Encoder[Boolean].apply(v.mine),
+      "created" -> Encoder[String].apply(v.created),
+      "modified" -> Encoder[String].apply(v.modified),
+      "initialLanguage" -> Encoder[String].apply(v.initialLanguage),
+      "languages" -> Encoder[List[String]].apply(v.languages)
+    )
+  }
+}
+
+final case class EditorialVersionPage(
+    items: List[EditorialVersion],
+    total: Long,
+    offset: Long,
+    limit: Long
+)
+
+object EditorialVersionPage {
+  implicit lazy val decoder: Decoder[EditorialVersionPage] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("items").as[List[EditorialVersion]]
+      f1 <- c.downField("total").as[Long]
+      f2 <- c.downField("offset").as[Long]
+      f3 <- c.downField("limit").as[Long]
+    } yield EditorialVersionPage(f0, f1, f2, f3)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialVersionPage] = Encoder.instance { v =>
+    Json.obj(
+      "items" -> Encoder[List[EditorialVersion]].apply(v.items),
+      "total" -> Encoder[Long].apply(v.total),
+      "offset" -> Encoder[Long].apply(v.offset),
+      "limit" -> Encoder[Long].apply(v.limit)
+    )
+  }
+}
+
+sealed abstract class EditorialVersionStatus(val value: String) extends Product with Serializable {
+  override def toString: String = value
+}
+
+object EditorialVersionStatus {
+  case object Draft extends EditorialVersionStatus("draft")
+  case object Published extends EditorialVersionStatus("published")
+  case object Pending extends EditorialVersionStatus("pending")
+  case object Archived extends EditorialVersionStatus("archived")
+  case object Rejected extends EditorialVersionStatus("rejected")
+  case object InternalDraft extends EditorialVersionStatus("internal_draft")
+
+  /** A value this client does not know yet: a newer installation sends it. */
+  final case class Unknown(override val value: String) extends EditorialVersionStatus(value)
+
+  /** The values this client knows. */
+  val values: List[EditorialVersionStatus] = List(Draft, Published, Pending, Archived, Rejected, InternalDraft)
+
+  def fromValue(value: String): EditorialVersionStatus = values.find(_.value == value).getOrElse(Unknown(value))
+
+  implicit lazy val decoder: Decoder[EditorialVersionStatus] = Decoder.decodeString.map(fromValue)
+  implicit lazy val encoder: Encoder[EditorialVersionStatus] = Encoder.encodeString.contramap(_.value)
+}
+
+sealed abstract class EditorialVersionsStatus(val value: String) extends Product with Serializable {
+  override def toString: String = value
+}
+
+object EditorialVersionsStatus {
+  case object All extends EditorialVersionsStatus("all")
+  case object Draft extends EditorialVersionsStatus("draft")
+  case object Published extends EditorialVersionsStatus("published")
+  case object Pending extends EditorialVersionsStatus("pending")
+  case object Archived extends EditorialVersionsStatus("archived")
+  case object Rejected extends EditorialVersionsStatus("rejected")
+  case object InternalDraft extends EditorialVersionsStatus("internal_draft")
+
+  /** The values this client knows. */
+  val values: List[EditorialVersionsStatus] = List(All, Draft, Published, Pending, Archived, Rejected, InternalDraft)
+
+  def fromValue(value: String): scala.Option[EditorialVersionsStatus] = values.find(_.value == value)
+
+  implicit lazy val decoder: Decoder[EditorialVersionsStatus] =
+    Decoder.decodeString.emap(v => fromValue(v).toRight(s"unknown EditorialVersionsStatus $v"))
+  implicit lazy val encoder: Encoder[EditorialVersionsStatus] = Encoder.encodeString.contramap(_.value)
 }
 
 /** An enhanced link field (ngenhancedlink): a link to content of the site or to an address outside it. */
@@ -650,6 +2332,547 @@ object Matrix {
   }
 }
 
+final case class MediaAlias(
+    name: String,
+    /** From the geometry filter; null when the alias has none. */
+    maxWidth: Option[Long],
+    maxHeight: Option[Long],
+    filters: List[String]
+)
+
+object MediaAlias {
+  implicit lazy val decoder: Decoder[MediaAlias] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("name").as[String]
+      f1 <- c.downField("maxWidth").as[Option[Long]]
+      f2 <- c.downField("maxHeight").as[Option[Long]]
+      f3 <- c.downField("filters").as[List[String]]
+    } yield MediaAlias(f0, f1, f2, f3)
+  }
+
+  implicit lazy val encoder: Encoder[MediaAlias] = Encoder.instance { v =>
+    Json.obj(
+      "name" -> Encoder[String].apply(v.name),
+      "maxWidth" -> Encoder[Option[Long]].apply(v.maxWidth),
+      "maxHeight" -> Encoder[Option[Long]].apply(v.maxHeight),
+      "filters" -> Encoder[List[String]].apply(v.filters)
+    )
+  }
+}
+
+final case class MediaAliases(
+    generation: MediaAliasesGeneration,
+    /** WebP/AVIF are answered on the same address by Accept. */
+    negotiate: Boolean,
+    /** The formats the server can write here. */
+    formats: List[MediaAliasesFormatsItem],
+    aliases: List[MediaAlias]
+)
+
+object MediaAliases {
+  implicit lazy val decoder: Decoder[MediaAliases] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("generation").as[MediaAliasesGeneration]
+      f1 <- c.downField("negotiate").as[Boolean]
+      f2 <- c.downField("formats").as[List[MediaAliasesFormatsItem]]
+      f3 <- c.downField("aliases").as[List[MediaAlias]]
+    } yield MediaAliases(f0, f1, f2, f3)
+  }
+
+  implicit lazy val encoder: Encoder[MediaAliases] = Encoder.instance { v =>
+    Json.obj(
+      "generation" -> Encoder[MediaAliasesGeneration].apply(v.generation),
+      "negotiate" -> Encoder[Boolean].apply(v.negotiate),
+      "formats" -> Encoder[List[MediaAliasesFormatsItem]].apply(v.formats),
+      "aliases" -> Encoder[List[MediaAlias]].apply(v.aliases)
+    )
+  }
+}
+
+sealed abstract class MediaAliasesFormatsItem(val value: String) extends Product with Serializable {
+  override def toString: String = value
+}
+
+object MediaAliasesFormatsItem {
+  case object Webp extends MediaAliasesFormatsItem("webp")
+  case object Avif extends MediaAliasesFormatsItem("avif")
+
+  /** A value this client does not know yet: a newer installation sends it. */
+  final case class Unknown(override val value: String) extends MediaAliasesFormatsItem(value)
+
+  /** The values this client knows. */
+  val values: List[MediaAliasesFormatsItem] = List(Webp, Avif)
+
+  def fromValue(value: String): MediaAliasesFormatsItem = values.find(_.value == value).getOrElse(Unknown(value))
+
+  implicit lazy val decoder: Decoder[MediaAliasesFormatsItem] = Decoder.decodeString.map(fromValue)
+  implicit lazy val encoder: Encoder[MediaAliasesFormatsItem] = Encoder.encodeString.contramap(_.value)
+}
+
+sealed abstract class MediaAliasesGeneration(val value: String) extends Product with Serializable {
+  override def toString: String = value
+}
+
+object MediaAliasesGeneration {
+  case object Render extends MediaAliasesGeneration("render")
+  case object OnDemand extends MediaAliasesGeneration("on-demand")
+
+  /** A value this client does not know yet: a newer installation sends it. */
+  final case class Unknown(override val value: String) extends MediaAliasesGeneration(value)
+
+  /** The values this client knows. */
+  val values: List[MediaAliasesGeneration] = List(Render, OnDemand)
+
+  def fromValue(value: String): MediaAliasesGeneration = values.find(_.value == value).getOrElse(Unknown(value))
+
+  implicit lazy val decoder: Decoder[MediaAliasesGeneration] = Decoder.decodeString.map(fromValue)
+  implicit lazy val encoder: Encoder[MediaAliasesGeneration] = Encoder.encodeString.contramap(_.value)
+}
+
+final case class MediaCrop(
+    x: Double,
+    y: Double,
+    width: Double,
+    height: Double
+)
+
+object MediaCrop {
+  implicit lazy val decoder: Decoder[MediaCrop] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("x").as[Double]
+      f1 <- c.downField("y").as[Double]
+      f2 <- c.downField("width").as[Double]
+      f3 <- c.downField("height").as[Double]
+    } yield MediaCrop(f0, f1, f2, f3)
+  }
+
+  implicit lazy val encoder: Encoder[MediaCrop] = Encoder.instance { v =>
+    Json.obj(
+      "x" -> Encoder[Double].apply(v.x),
+      "y" -> Encoder[Double].apply(v.y),
+      "width" -> Encoder[Double].apply(v.width),
+      "height" -> Encoder[Double].apply(v.height)
+    )
+  }
+}
+
+final case class MediaExifEntry(
+    tag: String,
+    value: String
+)
+
+object MediaExifEntry {
+  implicit lazy val decoder: Decoder[MediaExifEntry] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("tag").as[String]
+      f1 <- c.downField("value").as[String]
+    } yield MediaExifEntry(f0, f1)
+  }
+
+  implicit lazy val encoder: Encoder[MediaExifEntry] = Encoder.instance { v =>
+    Json.obj(
+      "tag" -> Encoder[String].apply(v.tag),
+      "value" -> Encoder[String].apply(v.value)
+    )
+  }
+}
+
+/** Fractions of the original, from the top left. */
+final case class MediaFocalPoint(
+    x: Double,
+    y: Double
+)
+
+object MediaFocalPoint {
+  implicit lazy val decoder: Decoder[MediaFocalPoint] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("x").as[Double]
+      f1 <- c.downField("y").as[Double]
+    } yield MediaFocalPoint(f0, f1)
+  }
+
+  implicit lazy val encoder: Encoder[MediaFocalPoint] = Encoder.instance { v =>
+    Json.obj(
+      "x" -> Encoder[Double].apply(v.x),
+      "y" -> Encoder[Double].apply(v.y)
+    )
+  }
+}
+
+final case class MediaFocalPointResult(
+    contentId: Long,
+    attribute: String,
+    version: Long,
+    focalPoint: Option[MediaFocalPoint],
+    crop: Option[MediaCrop]
+)
+
+object MediaFocalPointResult {
+  implicit lazy val decoder: Decoder[MediaFocalPointResult] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("contentId").as[Long]
+      f1 <- c.downField("attribute").as[String]
+      f2 <- c.downField("version").as[Long]
+      f3 <- c.downField("focalPoint").as[Option[MediaFocalPoint]]
+      f4 <- c.downField("crop").as[Option[MediaCrop]]
+    } yield MediaFocalPointResult(f0, f1, f2, f3, f4)
+  }
+
+  implicit lazy val encoder: Encoder[MediaFocalPointResult] = Encoder.instance { v =>
+    Json.obj(
+      "contentId" -> Encoder[Long].apply(v.contentId),
+      "attribute" -> Encoder[String].apply(v.attribute),
+      "version" -> Encoder[Long].apply(v.version),
+      "focalPoint" -> Encoder[Option[MediaFocalPoint]].apply(v.focalPoint),
+      "crop" -> Encoder[Option[MediaCrop]].apply(v.crop)
+    )
+  }
+}
+
+final case class MediaFocalPointSetRequest(
+    /** A draft (editorialDraftsCreate); publishing it publishes the focal point. */
+    version: Long,
+    /** Default: the draft's initial language. */
+    language: Option[String],
+    focalPoint: Option[MediaFocalPoint],
+    crop: Option[MediaCrop]
+)
+
+object MediaFocalPointSetRequest {
+  implicit lazy val decoder: Decoder[MediaFocalPointSetRequest] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("version").as[Long]
+      f1 <- c.downField("language").as[Option[String]]
+      f2 <- c.downField("focalPoint").as[Option[MediaFocalPoint]]
+      f3 <- c.downField("crop").as[Option[MediaCrop]]
+    } yield MediaFocalPointSetRequest(f0, f1, f2, f3)
+  }
+
+  implicit lazy val encoder: Encoder[MediaFocalPointSetRequest] = Encoder.instance { v =>
+    Json.obj(
+      "version" -> Encoder[Long].apply(v.version),
+      "language" -> Encoder[Option[String]].apply(v.language),
+      "focalPoint" -> Encoder[Option[MediaFocalPoint]].apply(v.focalPoint),
+      "crop" -> Encoder[Option[MediaCrop]].apply(v.crop)
+    ).dropNullValues
+  }
+}
+
+final case class MediaImage(
+    contentId: Long,
+    attribute: String,
+    alternativeText: String,
+    original: Option[MediaVariation],
+    variations: List[MediaVariation],
+    /** The variations as an HTML srcset with width descriptors, narrowest first. */
+    srcset: String,
+    focalPoint: Option[MediaFocalPoint],
+    crop: Option[MediaCrop],
+    /** Formats negotiated on these addresses (Accept). */
+    formats: List[String]
+)
+
+object MediaImage {
+  implicit lazy val decoder: Decoder[MediaImage] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("contentId").as[Long]
+      f1 <- c.downField("attribute").as[String]
+      f2 <- c.downField("alternativeText").as[String]
+      f3 <- c.downField("original").as[Option[MediaVariation]]
+      f4 <- c.downField("variations").as[List[MediaVariation]]
+      f5 <- c.downField("srcset").as[String]
+      f6 <- c.downField("focalPoint").as[Option[MediaFocalPoint]]
+      f7 <- c.downField("crop").as[Option[MediaCrop]]
+      f8 <- c.downField("formats").as[List[String]]
+    } yield MediaImage(f0, f1, f2, f3, f4, f5, f6, f7, f8)
+  }
+
+  implicit lazy val encoder: Encoder[MediaImage] = Encoder.instance { v =>
+    Json.obj(
+      "contentId" -> Encoder[Long].apply(v.contentId),
+      "attribute" -> Encoder[String].apply(v.attribute),
+      "alternativeText" -> Encoder[String].apply(v.alternativeText),
+      "original" -> Encoder[Option[MediaVariation]].apply(v.original),
+      "variations" -> Encoder[List[MediaVariation]].apply(v.variations),
+      "srcset" -> Encoder[String].apply(v.srcset),
+      "focalPoint" -> Encoder[Option[MediaFocalPoint]].apply(v.focalPoint),
+      "crop" -> Encoder[Option[MediaCrop]].apply(v.crop),
+      "formats" -> Encoder[List[String]].apply(v.formats)
+    )
+  }
+}
+
+final case class MediaMetadata(
+    contentId: Long,
+    attribute: String,
+    datatype: String,
+    fileName: Option[String],
+    mimeType: Option[String],
+    /** Bytes. */
+    size: Option[Long],
+    width: Option[Long],
+    height: Option[Long],
+    /** Pages of a PDF; null otherwise or when unknown. */
+    pageCount: Option[Long],
+    /** A fixed subset of EXIF (camera, exposure, date); never a position or serial number. */
+    exif: List[MediaExifEntry]
+)
+
+object MediaMetadata {
+  implicit lazy val decoder: Decoder[MediaMetadata] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("contentId").as[Long]
+      f1 <- c.downField("attribute").as[String]
+      f2 <- c.downField("datatype").as[String]
+      f3 <- c.downField("fileName").as[Option[String]]
+      f4 <- c.downField("mimeType").as[Option[String]]
+      f5 <- c.downField("size").as[Option[Long]]
+      f6 <- c.downField("width").as[Option[Long]]
+      f7 <- c.downField("height").as[Option[Long]]
+      f8 <- c.downField("pageCount").as[Option[Long]]
+      f9 <- c.downField("exif").as[List[MediaExifEntry]]
+    } yield MediaMetadata(f0, f1, f2, f3, f4, f5, f6, f7, f8, f9)
+  }
+
+  implicit lazy val encoder: Encoder[MediaMetadata] = Encoder.instance { v =>
+    Json.obj(
+      "contentId" -> Encoder[Long].apply(v.contentId),
+      "attribute" -> Encoder[String].apply(v.attribute),
+      "datatype" -> Encoder[String].apply(v.datatype),
+      "fileName" -> Encoder[Option[String]].apply(v.fileName),
+      "mimeType" -> Encoder[Option[String]].apply(v.mimeType),
+      "size" -> Encoder[Option[Long]].apply(v.size),
+      "width" -> Encoder[Option[Long]].apply(v.width),
+      "height" -> Encoder[Option[Long]].apply(v.height),
+      "pageCount" -> Encoder[Option[Long]].apply(v.pageCount),
+      "exif" -> Encoder[List[MediaExifEntry]].apply(v.exif)
+    )
+  }
+}
+
+final case class MediaUpload(
+    uploadId: String,
+    state: MediaUploadState,
+    contentId: Long,
+    version: Long,
+    attribute: String,
+    language: String,
+    /** The file name, without a path. */
+    name: String,
+    /** The MIME type the client named. */
+    `type`: String,
+    /** The most bytes the upload was signed for. */
+    size: Long,
+    /** The bytes received; null before. */
+    bytes: Option[Long],
+    sha256: Option[String],
+    /** Why the file was refused (UploadCheckList[], MaxUploadSize). */
+    reason: Option[String],
+    expires: String
+)
+
+object MediaUpload {
+  implicit lazy val decoder: Decoder[MediaUpload] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("uploadId").as[String]
+      f1 <- c.downField("state").as[MediaUploadState]
+      f2 <- c.downField("contentId").as[Long]
+      f3 <- c.downField("version").as[Long]
+      f4 <- c.downField("attribute").as[String]
+      f5 <- c.downField("language").as[String]
+      f6 <- c.downField("name").as[String]
+      f7 <- c.downField("type").as[String]
+      f8 <- c.downField("size").as[Long]
+      f9 <- c.downField("bytes").as[Option[Long]]
+      f10 <- c.downField("sha256").as[Option[String]]
+      f11 <- c.downField("reason").as[Option[String]]
+      f12 <- c.downField("expires").as[String]
+    } yield MediaUpload(f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12)
+  }
+
+  implicit lazy val encoder: Encoder[MediaUpload] = Encoder.instance { v =>
+    Json.obj(
+      "uploadId" -> Encoder[String].apply(v.uploadId),
+      "state" -> Encoder[MediaUploadState].apply(v.state),
+      "contentId" -> Encoder[Long].apply(v.contentId),
+      "version" -> Encoder[Long].apply(v.version),
+      "attribute" -> Encoder[String].apply(v.attribute),
+      "language" -> Encoder[String].apply(v.language),
+      "name" -> Encoder[String].apply(v.name),
+      "type" -> Encoder[String].apply(v.`type`),
+      "size" -> Encoder[Long].apply(v.size),
+      "bytes" -> Encoder[Option[Long]].apply(v.bytes),
+      "sha256" -> Encoder[Option[String]].apply(v.sha256),
+      "reason" -> Encoder[Option[String]].apply(v.reason),
+      "expires" -> Encoder[String].apply(v.expires)
+    )
+  }
+}
+
+final case class MediaUploadCommitRequest(
+    /** The alternative text (image) or the file name shown (file). */
+    text: Option[String]
+)
+
+object MediaUploadCommitRequest {
+  implicit lazy val decoder: Decoder[MediaUploadCommitRequest] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("text").as[Option[String]]
+    } yield MediaUploadCommitRequest(f0)
+  }
+
+  implicit lazy val encoder: Encoder[MediaUploadCommitRequest] = Encoder.instance { v =>
+    Json.obj(
+      "text" -> Encoder[Option[String]].apply(v.text)
+    ).dropNullValues
+  }
+}
+
+final case class MediaUploadSignRequest(
+    contentId: Long,
+    /** A draft of the requester (editorialDraftsCreate). */
+    version: Long,
+    /** An image, file or media field. */
+    attribute: String,
+    /** Default: the draft's initial language. */
+    language: Option[String],
+    /** The file name (no path is kept). */
+    name: String,
+    `type`: Option[String],
+    /** The size of the file in bytes: the address takes no more. */
+    size: Long
+)
+
+object MediaUploadSignRequest {
+  implicit lazy val decoder: Decoder[MediaUploadSignRequest] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("contentId").as[Long]
+      f1 <- c.downField("version").as[Long]
+      f2 <- c.downField("attribute").as[String]
+      f3 <- c.downField("language").as[Option[String]]
+      f4 <- c.downField("name").as[String]
+      f5 <- c.downField("type").as[Option[String]]
+      f6 <- c.downField("size").as[Long]
+    } yield MediaUploadSignRequest(f0, f1, f2, f3, f4, f5, f6)
+  }
+
+  implicit lazy val encoder: Encoder[MediaUploadSignRequest] = Encoder.instance { v =>
+    Json.obj(
+      "contentId" -> Encoder[Long].apply(v.contentId),
+      "version" -> Encoder[Long].apply(v.version),
+      "attribute" -> Encoder[String].apply(v.attribute),
+      "language" -> Encoder[Option[String]].apply(v.language),
+      "name" -> Encoder[String].apply(v.name),
+      "type" -> Encoder[Option[String]].apply(v.`type`),
+      "size" -> Encoder[Long].apply(v.size)
+    ).dropNullValues
+  }
+}
+
+final case class MediaUploadSigned(
+    upload: MediaUpload,
+    /** Send the file as the body of a PUT to this address, without a key, before upload.expires. */
+    url: String,
+    method: MediaUploadSignedMethod,
+    /** The headers to send with the file. */
+    headers: Map[String, String],
+    /** The most bytes the address takes. */
+    maxBytes: Long
+)
+
+object MediaUploadSigned {
+  implicit lazy val decoder: Decoder[MediaUploadSigned] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("upload").as[MediaUpload]
+      f1 <- c.downField("url").as[String]
+      f2 <- c.downField("method").as[MediaUploadSignedMethod]
+      f3 <- c.downField("headers").as[Map[String, String]]
+      f4 <- c.downField("maxBytes").as[Long]
+    } yield MediaUploadSigned(f0, f1, f2, f3, f4)
+  }
+
+  implicit lazy val encoder: Encoder[MediaUploadSigned] = Encoder.instance { v =>
+    Json.obj(
+      "upload" -> Encoder[MediaUpload].apply(v.upload),
+      "url" -> Encoder[String].apply(v.url),
+      "method" -> Encoder[MediaUploadSignedMethod].apply(v.method),
+      "headers" -> Encoder[Map[String, String]].apply(v.headers),
+      "maxBytes" -> Encoder[Long].apply(v.maxBytes)
+    )
+  }
+}
+
+sealed abstract class MediaUploadSignedMethod(val value: String) extends Product with Serializable {
+  override def toString: String = value
+}
+
+object MediaUploadSignedMethod {
+  case object Put extends MediaUploadSignedMethod("PUT")
+
+  /** A value this client does not know yet: a newer installation sends it. */
+  final case class Unknown(override val value: String) extends MediaUploadSignedMethod(value)
+
+  /** The values this client knows. */
+  val values: List[MediaUploadSignedMethod] = List(Put)
+
+  def fromValue(value: String): MediaUploadSignedMethod = values.find(_.value == value).getOrElse(Unknown(value))
+
+  implicit lazy val decoder: Decoder[MediaUploadSignedMethod] = Decoder.decodeString.map(fromValue)
+  implicit lazy val encoder: Encoder[MediaUploadSignedMethod] = Encoder.encodeString.contramap(_.value)
+}
+
+sealed abstract class MediaUploadState(val value: String) extends Product with Serializable {
+  override def toString: String = value
+}
+
+object MediaUploadState {
+  case object Signed extends MediaUploadState("signed")
+  case object Received extends MediaUploadState("received")
+  case object Refused extends MediaUploadState("refused")
+  case object Committed extends MediaUploadState("committed")
+
+  /** A value this client does not know yet: a newer installation sends it. */
+  final case class Unknown(override val value: String) extends MediaUploadState(value)
+
+  /** The values this client knows. */
+  val values: List[MediaUploadState] = List(Signed, Received, Refused, Committed)
+
+  def fromValue(value: String): MediaUploadState = values.find(_.value == value).getOrElse(Unknown(value))
+
+  implicit lazy val decoder: Decoder[MediaUploadState] = Decoder.decodeString.map(fromValue)
+  implicit lazy val encoder: Encoder[MediaUploadState] = Encoder.encodeString.contramap(_.value)
+}
+
+final case class MediaVariation(
+    alias: String,
+    url: String,
+    width: Option[Long],
+    height: Option[Long],
+    mimeType: Option[String]
+)
+
+object MediaVariation {
+  implicit lazy val decoder: Decoder[MediaVariation] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("alias").as[String]
+      f1 <- c.downField("url").as[String]
+      f2 <- c.downField("width").as[Option[Long]]
+      f3 <- c.downField("height").as[Option[Long]]
+      f4 <- c.downField("mimeType").as[Option[String]]
+    } yield MediaVariation(f0, f1, f2, f3, f4)
+  }
+
+  implicit lazy val encoder: Encoder[MediaVariation] = Encoder.instance { v =>
+    Json.obj(
+      "alias" -> Encoder[String].apply(v.alias),
+      "url" -> Encoder[String].apply(v.url),
+      "width" -> Encoder[Option[Long]].apply(v.width),
+      "height" -> Encoder[Option[Long]].apply(v.height),
+      "mimeType" -> Encoder[Option[String]].apply(v.mimeType)
+    )
+  }
+}
+
 /** A meta data field (xrowmetadata): what search engines and sitemaps read. */
 final case class Metadata(
     title: Option[String],
@@ -685,6 +2908,84 @@ object Metadata {
       "canonicalUrl" -> Encoder[Option[String]].apply(v.canonicalUrl)
     )
   }
+}
+
+/** A problem answered by an operation of a feature set (RFC 9457); code is one of the codes the
+  * operation names.
+  */
+final case class OperationProblem(
+    `type`: String,
+    title: String,
+    status: Long,
+    detail: Option[String],
+    code: OperationProblemCode,
+    requestId: Option[String],
+    /** With code invalid (and some others): what failed, as sentences or as field and message. */
+    errors: Option[List[Option[io.circe.Json]]]
+)
+
+object OperationProblem {
+  implicit lazy val decoder: Decoder[OperationProblem] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("type").as[String]
+      f1 <- c.downField("title").as[String]
+      f2 <- c.downField("status").as[Long]
+      f3 <- c.downField("detail").as[Option[String]]
+      f4 <- c.downField("code").as[OperationProblemCode]
+      f5 <- c.downField("requestId").as[Option[String]]
+      f6 <- c.downField("errors").as[Option[List[Option[io.circe.Json]]]]
+    } yield OperationProblem(f0, f1, f2, f3, f4, f5, f6)
+  }
+
+  implicit lazy val encoder: Encoder[OperationProblem] = Encoder.instance { v =>
+    Json.obj(
+      "type" -> Encoder[String].apply(v.`type`),
+      "title" -> Encoder[String].apply(v.title),
+      "status" -> Encoder[Long].apply(v.status),
+      "detail" -> Encoder[Option[String]].apply(v.detail),
+      "code" -> Encoder[OperationProblemCode].apply(v.code),
+      "requestId" -> Encoder[Option[String]].apply(v.requestId),
+      "errors" -> Encoder[Option[List[Option[io.circe.Json]]]].apply(v.errors)
+    )
+  }
+}
+
+sealed abstract class OperationProblemCode(val value: String) extends Product with Serializable {
+  override def toString: String = value
+}
+
+object OperationProblemCode {
+  case object BadRequest extends OperationProblemCode("bad_request")
+  case object Closed extends OperationProblemCode("closed")
+  case object Conflict extends OperationProblemCode("conflict")
+  case object ContractViolation extends OperationProblemCode("contract_violation")
+  case object Disabled extends OperationProblemCode("disabled")
+  case object Forbidden extends OperationProblemCode("forbidden")
+  case object InsufficientScope extends OperationProblemCode("insufficient_scope")
+  case object Internal extends OperationProblemCode("internal")
+  case object Invalid extends OperationProblemCode("invalid")
+  case object LastLanguage extends OperationProblemCode("last_language")
+  case object Locked extends OperationProblemCode("locked")
+  case object MainLanguage extends OperationProblemCode("main_language")
+  case object NoMessages extends OperationProblemCode("no_messages")
+  case object NotADraft extends OperationProblemCode("not_a_draft")
+  case object NotAcceptable extends OperationProblemCode("not_acceptable")
+  case object NotFound extends OperationProblemCode("not_found")
+  case object RateLimited extends OperationProblemCode("rate_limited")
+  case object TooLong extends OperationProblemCode("too_long")
+  case object Unauthorized extends OperationProblemCode("unauthorized")
+  case object Unavailable extends OperationProblemCode("unavailable")
+
+  /** A value this client does not know yet: a newer installation sends it. */
+  final case class Unknown(override val value: String) extends OperationProblemCode(value)
+
+  /** The values this client knows. */
+  val values: List[OperationProblemCode] = List(BadRequest, Closed, Conflict, ContractViolation, Disabled, Forbidden, InsufficientScope, Internal, Invalid, LastLanguage, Locked, MainLanguage, NoMessages, NotADraft, NotAcceptable, NotFound, RateLimited, TooLong, Unauthorized, Unavailable)
+
+  def fromValue(value: String): OperationProblemCode = values.find(_.value == value).getOrElse(Unknown(value))
+
+  implicit lazy val decoder: Decoder[OperationProblemCode] = Decoder.decodeString.map(fromValue)
+  implicit lazy val encoder: Encoder[OperationProblemCode] = Encoder.encodeString.contramap(_.value)
 }
 
 /** A group of a multi-option field (ezmultioption). */
@@ -1039,6 +3340,25 @@ object RichTextLink {
   }
 }
 
+sealed abstract class Role(val value: String) extends Product with Serializable {
+  override def toString: String = value
+}
+
+object Role {
+  case object All extends Role("all")
+  case object Approver extends Role("approver")
+  case object Author extends Role("author")
+
+  /** The values this client knows. */
+  val values: List[Role] = List(All, Approver, Author)
+
+  def fromValue(value: String): scala.Option[Role] = values.find(_.value == value)
+
+  implicit lazy val decoder: Decoder[Role] =
+    Decoder.decodeString.emap(v => fromValue(v).toRight(s"unknown Role $v"))
+  implicit lazy val encoder: Encoder[Role] = Encoder.encodeString.contramap(_.value)
+}
+
 /** A chosen option of a selection field. */
 final case class SelectionOption(
     id: Long,
@@ -1085,6 +3405,70 @@ object Sort {
   implicit lazy val decoder: Decoder[Sort] =
     Decoder.decodeString.emap(v => fromValue(v).toRight(s"unknown Sort $v"))
   implicit lazy val encoder: Encoder[Sort] = Encoder.encodeString.contramap(_.value)
+}
+
+sealed abstract class Status(val value: String) extends Product with Serializable {
+  override def toString: String = value
+}
+
+object Status {
+  case object All extends Status("all")
+  case object Waiting extends Status("waiting")
+  case object Approved extends Status("approved")
+  case object Denied extends Status("denied")
+  case object Open extends Status("open")
+  case object Closed extends Status("closed")
+
+  /** The values this client knows. */
+  val values: List[Status] = List(All, Waiting, Approved, Denied, Open, Closed)
+
+  def fromValue(value: String): scala.Option[Status] = values.find(_.value == value)
+
+  implicit lazy val decoder: Decoder[Status] =
+    Decoder.decodeString.emap(v => fromValue(v).toRight(s"unknown Status $v"))
+  implicit lazy val encoder: Encoder[Status] = Encoder.encodeString.contramap(_.value)
+}
+
+/** A tag of eztags: a keyword in a tree of keywords (the keyword in the translation of the field). */
+final case class Tag(
+    id: Long,
+    keyword: String,
+    remoteId: Option[String],
+    /** 0 for a top tag. */
+    parentId: Long,
+    /** The tag this one is a synonym of (0: none). */
+    mainTagId: Long,
+    depth: Option[Long],
+    pathString: Option[String],
+    languages: List[String]
+)
+
+object Tag {
+  implicit lazy val decoder: Decoder[Tag] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("id").as[Long]
+      f1 <- c.downField("keyword").as[String]
+      f2 <- c.downField("remoteId").as[Option[String]]
+      f3 <- c.downField("parentId").as[Long]
+      f4 <- c.downField("mainTagId").as[Long]
+      f5 <- c.downField("depth").as[Option[Long]]
+      f6 <- c.downField("pathString").as[Option[String]]
+      f7 <- c.downField("languages").as[List[String]]
+    } yield Tag(f0, f1, f2, f3, f4, f5, f6, f7)
+  }
+
+  implicit lazy val encoder: Encoder[Tag] = Encoder.instance { v =>
+    Json.obj(
+      "id" -> Encoder[Long].apply(v.id),
+      "keyword" -> Encoder[String].apply(v.keyword),
+      "remoteId" -> Encoder[Option[String]].apply(v.remoteId),
+      "parentId" -> Encoder[Long].apply(v.parentId),
+      "mainTagId" -> Encoder[Long].apply(v.mainTagId),
+      "depth" -> Encoder[Option[Long]].apply(v.depth),
+      "pathString" -> Encoder[Option[String]].apply(v.pathString),
+      "languages" -> Encoder[List[String]].apply(v.languages)
+    )
+  }
 }
 
 /** The contract: versions and hashes, to detect drift. */
