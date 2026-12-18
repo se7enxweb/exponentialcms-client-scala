@@ -307,7 +307,7 @@ class Contract:
         name = param["name"]
         scala_name = PARAM_RENAMES.get(name, camel(name))
         if scala_name in KEYWORDS:
-            fail(f"{where}: the parameter {name} is a Scala keyword: add it to PARAM_RENAMES")
+            scala_name = f"`{scala_name}`"  # in backticks, as the fields of the models
         if schema.get("type") == "string" and "enum" in schema:
             tname = pascal(component or name)
             values = [v for v in schema["enum"] if v is not None]
