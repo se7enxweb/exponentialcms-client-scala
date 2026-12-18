@@ -121,6 +121,50 @@ class ClientSuite extends munit.FunSuite {
     assertEquals(answer.map(_.kernel), Right("6.0.15stable"))
   }
 
+  test("resolve sends the address as urlAlias and as path") {
+    var request: Option[GenericRequest[_, _]] = None
+    val backend = stub(StatusCode.Ok, Fixtures.read("content.json"))(r => request = Some(r))
+    val answer = sync(ExponentialConfig(base), backend).resolve("/About us")
+    assertEquals(answer.map(_.name), Right("Hello"))
+    assertEquals(request.get.method.method, "GET")
+    assertEquals(request.get.uri.params.toMap, Map("urlAlias" -> "/About us", "path" -> "/About us"))
+  }
+
+  test("a write sends its method and the JSON body") {
+    var request: Option[GenericRequest[_, _]] = None
+    val backend = stub(StatusCode.Ok, """{"status":"DONE","contentId":57,"nodeId":59,"version":null}""")(r => request = Some(r))
+    val answer = sync(ExponentialConfig(base), backend).editorialLocationMove(59, EditorialLocationMoveRequest(2))
+    assertEquals(answer.map(_.nodeId), Right(Some(59L)))
+    assertEquals(answer.map(_.status), Right(EditorialContentResultStatus.Done))
+    val sent = request.getOrElse(fail("no request"))
+    assertEquals(sent.method.method, "POST")
+    assertEquals(sent.uri.toString, s"$base/editorial/locations/59/move")
+    assertEquals(sent.header("Content-Type"), Some("application/json"))
+    sent.body match {
+      case sttp.client4.StringBody(text, _, _) => assertEquals(text, """{"newParentNodeId":2}""")
+      case other                             => fail(s"not a JSON body: $other")
+    }
+  }
+
+  test("a refused write gives its problem details") {
+    val problem = """{"type":"about:blank","title":"Forbidden","status":403,"code":"forbidden","detail":"No","requestId":"r-2"}"""
+    val client = sync(ExponentialConfig(base), stub(StatusCode.Forbidden, problem)(_ => ()))
+    client.editorialLocationMove(59, EditorialLocationMoveRequest(2)) match {
+      case Left(error: ExponentialError.Api) =>
+        assertEquals(error.problemCode, Some(ProblemCode.Forbidden))
+        assertEquals(error.problem.flatMap(_.requestId), Some("r-2"))
+      case other => fail(s"not an API error: $other")
+    }
+  }
+
+  test("a list parameter is sent comma separated") {
+    var request: Option[GenericRequest[_, _]] = None
+    val backend = stub(StatusCode.Ok, """{"items":[]}""")(r => request = Some(r))
+    val answer = sync(ExponentialConfig(base), backend).accessCheck(List("content/read", "content/edit"))
+    assert(answer.isRight, answer.toString)
+    assertEquals(request.get.uri.params.toMap, Map("functions" -> "content/read,content/edit"))
+  }
+
   test("toString never shows the token") {
     val config = ExponentialConfig(base, token = Some("expk_secret"))
     assert(!config.toString.contains("expk_secret"), config.toString)
@@ -128,7 +172,7 @@ class ClientSuite extends munit.FunSuite {
   }
 
   test("the contract names every operation the client has") {
-    assertEquals(Contract.Operations.size, 10)
+    assertEquals(Contract.Operations.size, 48)
     assertEquals(Contract.SchemaHash.length, 12)
   }
 }

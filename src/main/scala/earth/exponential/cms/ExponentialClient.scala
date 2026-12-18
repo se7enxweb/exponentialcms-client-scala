@@ -5,7 +5,7 @@ import earth.exponential.cms.models.Problem
 import io.circe.Decoder
 import io.circe.parser.parse
 import sttp.client4._
-import sttp.model.{Header, Uri}
+import sttp.model.{Header, Method, Uri}
 import sttp.monad.MonadError
 import sttp.shared.Identity
 
@@ -23,9 +23,11 @@ final class ExponentialClient[F[_]](val config: ExponentialConfig, val backend: 
 
   protected def execute[A](
       operationId: String,
+      method: String,
       path: List[String],
       query: List[(String, Option[String])],
       headers: List[(String, Option[String])],
+      body: Option[io.circe.Json],
       decoder: Decoder[A]
   ): F[Either[ExponentialError, ApiResponse[A]]] = {
     val uri = query.foldLeft(base.addPath(path)) {
@@ -35,8 +37,10 @@ final class ExponentialClient[F[_]](val config: ExponentialConfig, val backend: 
     val extra = config.headers.toList.map { case (k, v) => Header(k, v) } ++
       headers.collect { case (name, Some(value)) => Header(name, value) }
     val withAuth = config.token.fold(basicRequest)(t => basicRequest.auth.bearer(t))
-    val request = withAuth
-      .get(uri)
+    // the JSON request body, sent as application/json
+    val withBody = body.fold(withAuth)(json => withAuth.body(json.noSpaces).contentType("application/json"))
+    val request = withBody
+      .method(ExponentialClient.method(method), uri)
       .header("Accept", "application/json, application/problem+json")
       .header("User-Agent", config.userAgent)
       .headers(extra: _*)
@@ -47,6 +51,16 @@ final class ExponentialClient[F[_]](val config: ExponentialConfig, val backend: 
       case e: Exception => monad.unit(Left(ExponentialError.Transport(e)))
     }
   }
+
+  /** The content at a URL alias of the site (`GET /resolve`): `resolve("/About-us")`. The address is sent as `urlAlias`
+    * and as the deprecated `path`: current kernels take `urlAlias`, older ones require `path`.
+    */
+  def resolve(
+      alias: String,
+      lang: Option[String] = None,
+      imageAliases: Option[String] = None
+  ): F[Either[ExponentialError, earth.exponential.cms.models.Content]] =
+    resolvePath(urlAlias = Some(alias), path = Some(alias), lang = lang, imageAliases = imageAliases)
 
   /** Closes the backend. */
   def close(): F[Unit] = backend.close()
@@ -65,6 +79,15 @@ object ExponentialClient {
   /** A client whose calls give Futures. */
   def future(config: ExponentialConfig)(implicit ec: ExecutionContext): ExponentialClient[Future] =
     new ExponentialClient(config, DefaultFutureBackend())
+
+  private[cms] def method(name: String): Method = name match {
+    case "GET"    => Method.GET
+    case "POST"   => Method.POST
+    case "PUT"    => Method.PUT
+    case "PATCH"  => Method.PATCH
+    case "DELETE" => Method.DELETE
+    case other    => throw new IllegalArgumentException(s"the method $other is not one of the contract")
+  }
 
   private[cms] def interpret[A](response: Response[String], decoder: Decoder[A]): Either[ExponentialError, ApiResponse[A]] = {
     val code = response.code.code
