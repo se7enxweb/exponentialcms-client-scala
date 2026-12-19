@@ -5,17 +5,17 @@ package earth.exponential.cms
 /** What this client was generated from. */
 object Contract {
   /** The schema hash of the contract; every answer of the API carries the server's in X-Exponential-Schema. */
-  val SchemaHash: String = "32822b8b68a6"
+  val SchemaHash: String = "07edff7616e8"
 
   /** The version of the contract (info.version). */
-  val ApiVersion: String = "1.0.0+32822b8b68a6"
+  val ApiVersion: String = "1.0.0+07edff7616e8"
 
   /** The kernel commit the contract was taken from. */
-  val SourceCommit: String = "9043643c744ebb17f739b219175308e8b4bc6b5b"
+  val SourceCommit: String = "ebada8a6a5aebc3b9401b0515e608c6b024099cd"
 
   /** The version of this client. */
   val ClientVersion: String = "0.0.2"
 
   /** The operation ids of the contract, in its order. */
-  val Operations: List[String] = List("accessCapabilities", "accessCheck", "listClasses", "getClass", "getContentByRemoteId", "getContent", "editorialApprovalApprove", "editorialApprovalComment", "editorialApprovalReject", "editorialCapabilities", "editorialContentCreate", "editorialInbox", "editorialLocationRemove", "editorialLocationHide", "editorialLocationMove", "editorialLocationReveal", "editorialMyDrafts", "editorialDiff", "editorialDraftsCreate", "editorialEditing", "editorialLocationAdd", "editorialLockAcquire", "editorialLockGet", "editorialLockForceRelease", "editorialLockRelease", "editorialSchedule", "editorialTranslationAdd", "editorialTranslationRemove", "editorialVersions", "editorialVersion", "editorialDraftsDiscard", "editorialDraftsForm", "editorialPreviewToken", "editorialDraftsPublish", "editorialScheduleSet", "getLocation", "listChildren", "mediaAliases", "mediaMetadata", "mediaImage", "mediaFocalPointSet", "mediaUploadSign", "mediaUploadStatus", "mediaUploadCommit", "getOpenApiDocument", "resolvePath", "search", "getVersion")
+  val Operations: List[String] = List("accessCapabilities", "accessCheck", "listClasses", "getClass", "getContentByRemoteId", "getContent", "editorialApprovalApprove", "editorialApprovalComment", "editorialApprovalReject", "editorialCapabilities", "editorialContentCreate", "editorialInbox", "editorialLocationRemove", "editorialLocationHide", "editorialLocationMove", "editorialLocationReveal", "editorialMyDrafts", "editorialDiff", "editorialDraftsCreate", "editorialEditing", "editorialLocationAdd", "editorialLockAcquire", "editorialLockGet", "editorialLockForceRelease", "editorialLockRelease", "editorialSchedule", "editorialTranslationAdd", "editorialTranslationRemove", "editorialVersions", "editorialDraftsUpdate", "editorialVersion", "editorialDraftsDiscard", "editorialDraftsForm", "editorialPreviewToken", "editorialDraftsPublish", "editorialScheduleSet", "getLocation", "listChildren", "mediaAliases", "mediaMetadata", "mediaImage", "mediaFocalPointSet", "mediaUploadSign", "mediaUploadStatus", "mediaUploadCommit", "getOpenApiDocument", "resolvePath", "search", "getVersion")
 }
