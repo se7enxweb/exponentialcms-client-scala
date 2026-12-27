@@ -558,17 +558,19 @@ trait ExponentialApi[F[_]] {
   /** Creates a draft of an object, from the current or a given version, in a language (`editorialDraftsCreate`, POST /editorial/objects/{objectId}/drafts), with the headers of the answer.
     * @param objectId objectId
     * @param body The JSON request body.
+    * @param ifMatch The ETag of what the change is about, as the client read it: 412 conflict when it changed since. Without it the change is not checked.
     */
   def editorialDraftsCreateWithMeta(
       objectId: Long,
-      body: Option[EditorialDraftsCreateRequest] = None
+      body: Option[EditorialDraftsCreateRequest] = None,
+      ifMatch: Option[String] = None
   ): F[Either[ExponentialError, ApiResponse[EditorialVersion]]] =
     execute(
       "editorialDraftsCreate",
       "POST",
       List("editorial", "objects", objectId.toString, "drafts"),
       List(),
-      List(),
+      List(("If-Match", ifMatch)),
       body.map(io.circe.Encoder[EditorialDraftsCreateRequest].apply(_)),
       Decoder[EditorialVersion]
     )
@@ -576,12 +578,14 @@ trait ExponentialApi[F[_]] {
   /** Creates a draft of an object, from the current or a given version, in a language (`editorialDraftsCreate`, POST /editorial/objects/{objectId}/drafts).
     * @param objectId objectId
     * @param body The JSON request body.
+    * @param ifMatch The ETag of what the change is about, as the client read it: 412 conflict when it changed since. Without it the change is not checked.
     */
   def editorialDraftsCreate(
       objectId: Long,
-      body: Option[EditorialDraftsCreateRequest] = None
+      body: Option[EditorialDraftsCreateRequest] = None,
+      ifMatch: Option[String] = None
   ): F[Either[ExponentialError, EditorialVersion]] =
-    monad.map(editorialDraftsCreateWithMeta(objectId, body))(_.map(_.value))
+    monad.map(editorialDraftsCreateWithMeta(objectId, body, ifMatch))(_.map(_.value))
 
   /** Who is editing an object: its drafts changed in the last hour, by version, language and author id (`editorialEditing`, GET /editorial/objects/{objectId}/editing), with the headers of the answer.
     * @param objectId objectId
@@ -883,6 +887,42 @@ trait ExponentialApi[F[_]] {
   ): F[Either[ExponentialError, EditorialVersionPage]] =
     monad.map(editorialVersionsWithMeta(objectId, status, limit, offset, ifNoneMatch))(_.map(_.value))
 
+  /** Writes field values into a draft of the requester, the same version (no new one); the fields not given keep their value (GraphQL updateDraft) (`editorialDraftsUpdate`, PATCH /editorial/objects/{objectId}/versions/{version}), with the headers of the answer.
+    * @param objectId objectId
+    * @param version version
+    * @param body The JSON request body.
+    * @param ifMatch The ETag of what the change is about, as the client read it: 412 conflict when it changed since. Without it the change is not checked.
+    */
+  def editorialDraftsUpdateWithMeta(
+      objectId: Long,
+      version: Long,
+      body: EditorialDraftsUpdateRequest,
+      ifMatch: Option[String] = None
+  ): F[Either[ExponentialError, ApiResponse[EditorialVersion]]] =
+    execute(
+      "editorialDraftsUpdate",
+      "PATCH",
+      List("editorial", "objects", objectId.toString, "versions", version.toString),
+      List(),
+      List(("If-Match", ifMatch)),
+      Some(io.circe.Encoder[EditorialDraftsUpdateRequest].apply(body)),
+      Decoder[EditorialVersion]
+    )
+
+  /** Writes field values into a draft of the requester, the same version (no new one); the fields not given keep their value (GraphQL updateDraft) (`editorialDraftsUpdate`, PATCH /editorial/objects/{objectId}/versions/{version}).
+    * @param objectId objectId
+    * @param version version
+    * @param body The JSON request body.
+    * @param ifMatch The ETag of what the change is about, as the client read it: 412 conflict when it changed since. Without it the change is not checked.
+    */
+  def editorialDraftsUpdate(
+      objectId: Long,
+      version: Long,
+      body: EditorialDraftsUpdateRequest,
+      ifMatch: Option[String] = None
+  ): F[Either[ExponentialError, EditorialVersion]] =
+    monad.map(editorialDraftsUpdateWithMeta(objectId, version, body, ifMatch))(_.map(_.value))
+
   /** One version of an object (`editorialVersion`, GET /editorial/objects/{objectId}/versions/{version}), with the headers of the answer.
     * @param objectId objectId
     * @param version version
@@ -1014,30 +1054,38 @@ trait ExponentialApi[F[_]] {
   /** Publishes a draft of the requester through content/publish (its workflows, an approval or a wait-until-date event, apply) (`editorialDraftsPublish`, POST /editorial/objects/{objectId}/versions/{version}/publish), with the headers of the answer.
     * @param objectId objectId
     * @param version version
+    * @param body The JSON request body.
+    * @param ifMatch The ETag of what the change is about, as the client read it: 412 conflict when it changed since. Without it the change is not checked.
     */
   def editorialDraftsPublishWithMeta(
       objectId: Long,
-      version: Long
+      version: Long,
+      body: Option[EditorialDraftsPublishRequest] = None,
+      ifMatch: Option[String] = None
   ): F[Either[ExponentialError, ApiResponse[EditorialScheduleResult]]] =
     execute(
       "editorialDraftsPublish",
       "POST",
       List("editorial", "objects", objectId.toString, "versions", version.toString, "publish"),
       List(),
-      List(),
-      None,
+      List(("If-Match", ifMatch)),
+      body.map(io.circe.Encoder[EditorialDraftsPublishRequest].apply(_)),
       Decoder[EditorialScheduleResult]
     )
 
   /** Publishes a draft of the requester through content/publish (its workflows, an approval or a wait-until-date event, apply) (`editorialDraftsPublish`, POST /editorial/objects/{objectId}/versions/{version}/publish).
     * @param objectId objectId
     * @param version version
+    * @param body The JSON request body.
+    * @param ifMatch The ETag of what the change is about, as the client read it: 412 conflict when it changed since. Without it the change is not checked.
     */
   def editorialDraftsPublish(
       objectId: Long,
-      version: Long
+      version: Long,
+      body: Option[EditorialDraftsPublishRequest] = None,
+      ifMatch: Option[String] = None
   ): F[Either[ExponentialError, EditorialScheduleResult]] =
-    monad.map(editorialDraftsPublishWithMeta(objectId, version))(_.map(_.value))
+    monad.map(editorialDraftsPublishWithMeta(objectId, version, body, ifMatch))(_.map(_.value))
 
   /** Writes the publish and take-down dates into a draft of the requester, and publishes it to wait for the date when asked (`editorialScheduleSet`, POST /editorial/objects/{objectId}/versions/{version}/schedule), with the headers of the answer.
     * @param objectId objectId
