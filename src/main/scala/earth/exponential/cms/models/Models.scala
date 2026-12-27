@@ -4,8 +4,11 @@ package earth.exponential.cms.models
 
 import io.circe.{Decoder, Encoder, Json}
 
+/** The answer of access.capabilities: one item per node asked for, in the order asked, each node once. */
 final case class AccessCapabilities(
+    /** The request runs as a signed-in user (false: the anonymous user). */
     signedIn: Boolean,
+    /** One per distinct node id asked for, in the order of nodeIds. */
     nodes: List[AccessNode]
 )
 
@@ -25,7 +28,11 @@ object AccessCapabilities {
   }
 }
 
+/** The answer of access.check: one item per module/function pair asked for, in the order asked, each
+  * pair once.
+  */
 final case class AccessChecks(
+    /** One per distinct pair of functions, in its order. */
     items: List[AccessResult]
 )
 
@@ -43,25 +50,37 @@ object AccessChecks {
   }
 }
 
+/** What the requester may do with one node. A node the requester may not read, or that does not exist,
+  * answers read: false and every other member false or empty, so the two cannot be told apart.
+  */
 final case class AccessNode(
+    /** The node asked for. */
     nodeId: Long,
+    /** Read it (content/read with its limitations). */
     read: Boolean,
+    /** Edit its content (content/edit). */
     edit: Boolean,
+    /** Remove it (content/remove). */
     remove: Boolean,
+    /** Hide and reveal it (content/hide). */
     hide: Boolean,
-    /** Move it away (where to is checked per target). */
+    /** Move it away (content/move; where to is checked per target). */
     move: Boolean,
+    /** Place its content at one more location. */
     addLocation: Boolean,
+    /** Remove this location of its content. */
     removeLocation: Boolean,
-    /** Create something below it. */
+    /** Create something below it: true exactly when createClasses is not empty. */
     create: Boolean,
-    /** The classes the requester may create below it (identifiers). */
+    /** The identifiers of the classes the requester may create below it (content/create with its class and
+      * parent class limitations); empty when none.
+      */
     createClasses: List[String],
-    /** The languages of the content the requester may edit (locales). */
+    /** The locales of the translations of its content the requester may edit (eng-GB ...). */
     editLanguages: List[String],
-    /** The languages the requester may add a translation in. */
+    /** The locales the requester may add a translation of its content in. */
     createLanguages: List[String],
-    /** Compare its versions. */
+    /** Compare the versions of its content (content/diff). */
     diff: Boolean
 )
 
@@ -103,10 +122,15 @@ object AccessNode {
   }
 }
 
+/** Whether the requester holds one module function. */
 final case class AccessResult(
+    /** The module asked for (content). */
     module: String,
+    /** The function asked for (create). */
     function: String,
-    /** limited: by sections, subtrees, classes or the like, which are not answered. */
+    /** yes: without limitations; limited: by sections, subtrees, classes or the like, which are not
+      * answered; no: not at all, also for a module or function that does not exist.
+      */
     access: AccessResultAccess
 )
 
@@ -128,7 +152,9 @@ object AccessResult {
   }
 }
 
-/** limited: by sections, subtrees, classes or the like, which are not answered. */
+/** yes: without limitations; limited: by sections, subtrees, classes or the like, which are not
+  * answered; no: not at all, also for a module or function that does not exist.
+  */
 sealed abstract class AccessResultAccess(val value: String) extends Product with Serializable {
   override def toString: String = value
 }
@@ -830,6 +856,47 @@ object EditorialDraftsCreateRequest {
   implicit lazy val encoder: Encoder[EditorialDraftsCreateRequest] = Encoder.instance { v =>
     Json.obj(
       "fromVersion" -> Encoder[Option[Long]].apply(v.fromVersion),
+      "language" -> Encoder[Option[String]].apply(v.language)
+    ).dropNullValues
+  }
+}
+
+final case class EditorialDraftsPublishRequest(
+    /** The version that was published when the draft was read (the content's currentVersion). */
+    expectedVersion: Option[Long]
+)
+
+object EditorialDraftsPublishRequest {
+  implicit lazy val decoder: Decoder[EditorialDraftsPublishRequest] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("expectedVersion").as[Option[Long]]
+    } yield EditorialDraftsPublishRequest(f0)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialDraftsPublishRequest] = Encoder.instance { v =>
+    Json.obj(
+      "expectedVersion" -> Encoder[Option[Long]].apply(v.expectedVersion)
+    ).dropNullValues
+  }
+}
+
+final case class EditorialDraftsUpdateRequest(
+    fields: List[EditorialField],
+    /** A translation of the draft (default: the language the draft was made in). */
+    language: Option[String]
+)
+
+object EditorialDraftsUpdateRequest {
+  implicit lazy val decoder: Decoder[EditorialDraftsUpdateRequest] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("fields").as[List[EditorialField]]
+      f1 <- c.downField("language").as[Option[String]]
+    } yield EditorialDraftsUpdateRequest(f0, f1)
+  }
+
+  implicit lazy val encoder: Encoder[EditorialDraftsUpdateRequest] = Encoder.instance { v =>
+    Json.obj(
+      "fields" -> Encoder[List[EditorialField]].apply(v.fields),
       "language" -> Encoder[Option[String]].apply(v.language)
     ).dropNullValues
   }
@@ -2921,7 +2988,9 @@ final case class OperationProblem(
     code: OperationProblemCode,
     requestId: Option[String],
     /** With code invalid (and some others): what failed, as sentences or as field and message. */
-    errors: Option[List[Option[io.circe.Json]]]
+    errors: Option[List[Option[io.circe.Json]]],
+    /** With code conflict of a publish with expectedVersion: the version published now. */
+    currentVersion: Option[Long]
 )
 
 object OperationProblem {
@@ -2934,7 +3003,8 @@ object OperationProblem {
       f4 <- c.downField("code").as[OperationProblemCode]
       f5 <- c.downField("requestId").as[Option[String]]
       f6 <- c.downField("errors").as[Option[List[Option[io.circe.Json]]]]
-    } yield OperationProblem(f0, f1, f2, f3, f4, f5, f6)
+      f7 <- c.downField("currentVersion").as[Option[Long]]
+    } yield OperationProblem(f0, f1, f2, f3, f4, f5, f6, f7)
   }
 
   implicit lazy val encoder: Encoder[OperationProblem] = Encoder.instance { v =>
@@ -2945,7 +3015,8 @@ object OperationProblem {
       "detail" -> Encoder[Option[String]].apply(v.detail),
       "code" -> Encoder[OperationProblemCode].apply(v.code),
       "requestId" -> Encoder[Option[String]].apply(v.requestId),
-      "errors" -> Encoder[Option[List[Option[io.circe.Json]]]].apply(v.errors)
+      "errors" -> Encoder[Option[List[Option[io.circe.Json]]]].apply(v.errors),
+      "currentVersion" -> Encoder[Option[Long]].apply(v.currentVersion)
     )
   }
 }
@@ -3265,7 +3336,11 @@ final case class RichText(
       * (resolved with the reader's rights; at most 500 links are resolved, the others have href null). The
       * same as RichText.links in GraphQL.
       */
-    links: List[RichTextLink]
+    links: List[RichTextLink],
+    /** The custom tags of the stored XML as data, in the order of the document. The same as
+      * RichText.customTags in GraphQL.
+      */
+    customTags: List[RichTextCustomTag]
 )
 
 object RichText {
@@ -3275,7 +3350,8 @@ object RichText {
       f1 <- c.downField("text").as[Option[String]]
       f2 <- c.downField("xml").as[Option[String]]
       f3 <- c.downField("links").as[List[RichTextLink]]
-    } yield RichText(f0, f1, f2, f3)
+      f4 <- c.downField("customTags").as[List[RichTextCustomTag]]
+    } yield RichText(f0, f1, f2, f3, f4)
   }
 
   implicit lazy val encoder: Encoder[RichText] = Encoder.instance { v =>
@@ -3283,7 +3359,78 @@ object RichText {
       "html" -> Encoder[Option[String]].apply(v.html),
       "text" -> Encoder[Option[String]].apply(v.text),
       "xml" -> Encoder[Option[String]].apply(v.xml),
-      "links" -> Encoder[List[RichTextLink]].apply(v.links)
+      "links" -> Encoder[List[RichTextLink]].apply(v.links),
+      "customTags" -> Encoder[List[RichTextCustomTag]].apply(v.customTags)
+    )
+  }
+}
+
+/** A custom tag of a rich text field (a <custom> of the stored XML): typed attributes for a library
+  * tag.
+  */
+final case class RichTextCustomTag(
+    /** The name as stored (an alias for an old tag id). */
+    name: String,
+    /** The tag the name stands for; null for a tag the site does not define. */
+    tag: Option[String],
+    library: Boolean,
+    inline: Boolean,
+    attributes: List[RichTextCustomTagAttribute],
+    errors: List[String],
+    text: Option[String],
+    children: List[RichTextCustomTag]
+)
+
+object RichTextCustomTag {
+  implicit lazy val decoder: Decoder[RichTextCustomTag] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("name").as[String]
+      f1 <- c.downField("tag").as[Option[String]]
+      f2 <- c.downField("library").as[Boolean]
+      f3 <- c.downField("inline").as[Boolean]
+      f4 <- c.downField("attributes").as[List[RichTextCustomTagAttribute]]
+      f5 <- c.downField("errors").as[List[String]]
+      f6 <- c.downField("text").as[Option[String]]
+      f7 <- c.downField("children").as[List[RichTextCustomTag]]
+    } yield RichTextCustomTag(f0, f1, f2, f3, f4, f5, f6, f7)
+  }
+
+  implicit lazy val encoder: Encoder[RichTextCustomTag] = Encoder.instance { v =>
+    Json.obj(
+      "name" -> Encoder[String].apply(v.name),
+      "tag" -> Encoder[Option[String]].apply(v.tag),
+      "library" -> Encoder[Boolean].apply(v.library),
+      "inline" -> Encoder[Boolean].apply(v.inline),
+      "attributes" -> Encoder[List[RichTextCustomTagAttribute]].apply(v.attributes),
+      "errors" -> Encoder[List[String]].apply(v.errors),
+      "text" -> Encoder[Option[String]].apply(v.text),
+      "children" -> Encoder[List[RichTextCustomTag]].apply(v.children)
+    )
+  }
+}
+
+/** An attribute of a custom tag. */
+final case class RichTextCustomTagAttribute(
+    name: String,
+    `type`: String,
+    /** The value (true/false, an ISO date, a number as text); the default for an invalid stored value. */
+    value: Option[String]
+)
+
+object RichTextCustomTagAttribute {
+  implicit lazy val decoder: Decoder[RichTextCustomTagAttribute] = Decoder.instance { c =>
+    for {
+      f0 <- c.downField("name").as[String]
+      f1 <- c.downField("type").as[String]
+      f2 <- c.downField("value").as[Option[String]]
+    } yield RichTextCustomTagAttribute(f0, f1, f2)
+  }
+
+  implicit lazy val encoder: Encoder[RichTextCustomTagAttribute] = Encoder.instance { v =>
+    Json.obj(
+      "name" -> Encoder[String].apply(v.name),
+      "type" -> Encoder[String].apply(v.`type`),
+      "value" -> Encoder[Option[String]].apply(v.value)
     )
   }
 }

@@ -2,6 +2,7 @@
 package earth.exponential.cms
 
 import earth.exponential.cms.models._
+import io.circe.parser.parse
 import sttp.client4.{GenericRequest, SyncBackend}
 import sttp.client4.testing.{BackendStub, ResponseStub, SyncBackendStub}
 import sttp.model.{Header, StatusCode}
@@ -172,7 +173,17 @@ class ClientSuite extends munit.FunSuite {
   }
 
   test("the contract names every operation the client has") {
-    assertEquals(Contract.Operations.size, 48)
-    assertEquals(Contract.SchemaHash.length, 12)
+    def json(name: String) = parse(Fixtures.readSchema(name)).fold(e => fail(e.getMessage), _.hcursor)
+    val source = json("SOURCE.json")
+    val contract = source.get[String]("path").fold(e => fail(e.getMessage), path => json(path.split('/').last))
+    val paths = contract.downField("paths")
+    val operations = for {
+      path <- paths.keys.toList.flatten
+      method <- paths.downField(path).keys.toList.flatten
+      id <- paths.downField(path).downField(method).get[String]("operationId").toOption
+    } yield id
+    assert(operations.nonEmpty)
+    assertEquals(Contract.Operations.sorted, operations.sorted)
+    assertEquals(source.get[String]("schemaHash"), Right(Contract.SchemaHash))
   }
 }
